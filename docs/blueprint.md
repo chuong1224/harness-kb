@@ -445,6 +445,34 @@ jobs, with the same assertion count for every suite and no file in the vault cha
 The reference runner ships this as `--jobs N` and keeps the serial default, because whether your
 suites stay inside their own temp directories is something you know and the runner does not.
 
+### A gate that slows down is a finding too
+
+Both failures above were found by accident, during a review somebody asked for. That is the
+part worth fixing. One checker had gone from 0.4 seconds to 24 in three months, because it
+re-read the same handful of files once per record and the records kept coming. The cost was
+linear, the growth was steady, and no single run looked different from the one before it. The
+source file still carried the timings measured on the day it was written.
+
+Correctness gates do not see this. They ask whether the answer is right, and a slow right answer
+is right. But speed is part of whether a gate survives: one that grows past the hook's time
+budget stops returning a verdict and starts reporting "not finished", which blocks a session that
+did nothing wrong, and a gate that blocks the innocent gets switched off.
+
+So the audit gate now records how long each gate took, and a gate that declares a threshold and
+exceeds it on **two consecutive runs** produces a finding. Three choices in that sentence matter:
+
+- **A finding, not a warning.** A warning printed by a hook that exits zero is read by nobody. A
+  finding goes through the machinery that already exists: new blocks once, a fix makes it
+  disappear, and tolerating it takes a recorded reason.
+- **Two runs, not one.** A sync client or a cold disk can multiply one run by ten. One slow run is
+  weather. The count starts over after any run under the threshold.
+- **The key holds the threshold, never the measurement.** Measured seconds change on every run,
+  and a finding key that changes on every run makes old debt look new forever — the same reason
+  durations are stripped from every other key.
+
+The threshold is opt-in per gate, set to a few times the normal duration. Without one the time is
+still recorded and shown, so the next review starts from a number instead of a memory.
+
 ### One negative reading of a probabilistic component is not a verdict
 
 Every gate above assumes the thing it measures answers the same way twice. Some parts of an agent

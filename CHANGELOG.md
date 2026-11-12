@@ -4,6 +4,32 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.30.0] - 2026-11-12
+
+### Added
+- **`audit_gate.py` treats a gate that slows down as a finding.** Every run records how long
+  each gate took. A gate with `"slow_seconds": N` in its config that runs over N seconds on
+  two consecutive runs produces the finding `slow: gate ...`. It goes through the baseline
+  like any other finding: new blocks once, a fix makes it disappear, `accept --why` tolerates
+  it on the record.
+
+  One slow run never counts, because a sync client or a cold disk can multiply a run by ten;
+  the count starts over after any run under the threshold. The finding key holds the
+  threshold and never the measured seconds, which change on every run. The threshold is
+  opt-in: a gate without `slow_seconds` is timed but never flagged. `status` shows the last
+  measured time of every gate.
+
+  The reason: on the vault this gate was built for, one checker went from 0.4 s to 24 s in
+  three months and nothing reported it. A gate that outgrows the hook budget reports "not
+  run" and blocks a session that did nothing wrong.
+- **Five new assertions in block 15 of `test_audit_gate.py`.** One failed on the previous
+  release. Three deliberate mutations (flag on the first slow run, never clear the flag, make
+  the threshold apply without being declared) each turn the matching assertions red. The stub
+  sleeps 2.5 s against a 1 s threshold; the assertions read exit codes and finding keys.
+- **`examples/rules/gates.example.json` documents `slow_seconds`** and sets it on the two fast
+  gates.
+- **`docs/blueprint.md`: "A gate that slows down is a finding too".**
+
 ## [1.29.0] - 2026-11-12
 
 ### Added
@@ -1434,6 +1460,7 @@ caught it.
   routine template, and a runnable demo vault.
 - MIT license.
 
+[1.30.0]: https://github.com/chuong1224/harness-kb/releases/tag/v1.30.0
 [1.29.0]: https://github.com/chuong1224/harness-kb/releases/tag/v1.29.0
 [1.28.0]: https://github.com/chuong1224/harness-kb/releases/tag/v1.28.0
 [1.27.0]: https://github.com/chuong1224/harness-kb/releases/tag/v1.27.0

@@ -18,7 +18,12 @@
     "       every turn is a gate somebody switches off.",
     "paths  glob patterns; the gate runs only when a matching file changed. Use it to keep",
     "       a slow suite off the critical path. Omit it (or use **) to always run.",
-    "cwd    optional working directory; defaults to the folder holding this config."
+    "cwd    optional working directory; defaults to the folder holding this config.",
+    "slow_seconds  optional. A run over this many seconds on TWO consecutive runs becomes",
+    "       the finding 'slow: gate ...' and goes through the baseline like any other.",
+    "       Set it to a few times the gate's normal duration; omit it to only record the",
+    "       time (shown by `audit_gate.py status`). A checker that slows a little every",
+    "       week is otherwise noticed on the day it no longer fits in the hook budget."
   ],
 
   "gates": [
@@ -27,14 +32,16 @@
       "cmd": ["{python}", "../scripts/verify_kb.py", "{vault}",
               "--rules", "rules.example.json"],
       "parse": "lines:^\\s*\\[ERR\\s*\\]\\s+(.+)$",
-      "paths": ["**"]
+      "paths": ["**"],
+      "slow_seconds": 20
     },
     {
       "name": "rules-drift",
       "cmd": ["{python}", "../scripts/check_rules_drift.py", "{vault}",
               "--rules", "rules.example.json", "--json"],
       "parse": "json:errors",
-      "paths": ["**"]
+      "paths": ["**"],
+      "slow_seconds": 20
     },
     {
       "name": "tooling-tests",

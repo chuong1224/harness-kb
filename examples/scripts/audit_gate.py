@@ -48,7 +48,8 @@ CONFIGURING YOUR GATES. Gates are declared in JSON, not hardcoded - see
     {"name":  "integrity",                      # used in finding keys, keep it stable
      "cmd":   ["python", "scripts/verify_kb.py", "{vault}"],
      "parse": "json:errors",                    # see PARSERS below
-     "paths": ["**/*.md"]}                      # run only if a matching file changed
+     "paths": ["**/*.md"],                      # run only if a matching file changed
+     "slow_seconds": 20}                        # optional - see A GATE THAT SLOWS DOWN
 
 PARSERS turn a gate's output into finding keys. A key must be stable across runs or
 everything looks new forever - strip timestamps and durations.
@@ -64,6 +65,21 @@ checker whose output format drifts can never be silently downgraded to "clean".
 SPEED. The quiet path is a fingerprint (mtime+size) of the vault, so a turn that changed
 nothing costs a fraction of a second and starts no subprocess. `paths` keeps expensive
 suites off the critical path until the files they cover actually change.
+
+A GATE THAT SLOWS DOWN IS A FINDING TOO. A checker that re-reads the same files once per
+record costs nothing on day one and a little more every week. No single run looks unusual,
+so nobody measures it again, and the first signal is the day the gate no longer fits in
+the hook's budget and reports NOT RUN - which blocks a session for no fault of its own.
+Seen in practice: one gate went from 0.4 s to 24 s in three months, unnoticed.
+
+So every run records how long each gate took. Give a gate `"slow_seconds": N` and a run
+over N seconds on TWO CONSECUTIVE runs produces the finding `slow: gate ...`, which goes
+through the same baseline as any other: new blocks once, a fix makes it disappear, and
+`accept --why` is the recorded way to tolerate it. One slow run never counts - a sync
+client or a cold disk can multiply a run by ten, and blocking on that is blocking the
+innocent. The key holds the threshold, never the measured seconds: those change every run,
+and a key that changes every run makes old debt look new forever. `status` shows the last
+measured time of every gate, with or without a threshold.
 
 The baseline lives per machine **and per vault**, outside the vault (`%LOCALAPPDATA%` /
 `~/.cache`): two machines have different rhythms, while two vaults on one machine must
@@ -394,9 +410,27 @@ def run_gate(gate: dict, vault: Path, base: Path, timeout: int):
         return 125, "", "could not run: %r" % (e,)
 
 
+def slow_findings(cfg: dict, timings: dict, slow_before):
+    """(finding keys, gates slow on THIS run). A key appears only for a gate that was slow
+    on the previous run as well - see A GATE THAT SLOWS DOWN in the module docstring."""
+    limits = {}
+    for gate in cfg.get("gates") or []:
+        try:
+            limit = float(gate.get("slow_seconds") or 0)
+        except (TypeError, ValueError):
+            limit = 0.0
+        if limit > 0:
+            limits[gate.get("name") or "?"] = limit
+    slow_now = sorted(n for n, secs in timings.items() if n in limits and secs > limits[n])
+    before = set(slow_before or [])
+    keys = ["slow: gate `%s` over %gs on two consecutive runs" % (n, limits[n])
+            for n in slow_now if n in before]
+    return keys, slow_now
+
+
 def run_gates(cfg: dict, base: Path, vault: Path, changed: list, first_run: bool,
               timeout: int, budget: int, quiet: bool):
-    keys, skipped, not_run = [], [], []
+    keys, skipped, not_run, timings = [], [], [], {}
     started = time.time()
     for gate in cfg.get("gates") or []:
         name = gate.get("name") or "?"
@@ -418,10 +452,11 @@ def run_gates(cfg: dict, base: Path, vault: Path, changed: list, first_run: bool
         code, out, err = run_gate(gate, vault, base, limit)
         found = parse_findings(gate, code, out, err)
         keys += found
+        timings[name] = round(time.time() - t0, 1)
         if not quiet:
             print("  %-14s exit=%-4s %.1fs  %d finding(s)"
-                  % (name, code, time.time() - t0, len(found)))
-    return sorted(set(keys)), skipped, not_run
+                  % (name, code, timings[name], len(found)))
+    return sorted(set(keys)), skipped, not_run, timings
 
 
 # --------------------------------------------------------------------- commands
@@ -435,7 +470,7 @@ def evaluate(args, vault: Path, quiet: bool) -> dict:
     changed = changed_paths(cur, st.get("signature"))
     force = bool(getattr(args, "force", False))
     res = {"skipped_run": "", "new": [], "old": [], "not_run": [], "skipped": [],
-           "seconds": 0.0, "changed": len(changed)}
+           "seconds": 0.0, "changed": len(changed), "timings": {}}
 
     if not changed and not force:
         res["skipped_run"] = "nothing changed since %s" % (
@@ -449,19 +484,26 @@ def evaluate(args, vault: Path, quiet: bool) -> dict:
         return res
     try:
         t0 = time.time()
-        keys, skipped, not_run = run_gates(cfg, base, vault, changed, first or force,
-                                           args.timeout, getattr(args, "budget", 0) or 0,
-                                           quiet)
+        keys, skipped, not_run, timings = run_gates(
+            cfg, base, vault, changed, first or force, args.timeout,
+            getattr(args, "budget", 0) or 0, quiet)
+        slow_keys, slow_now = slow_findings(cfg, timings, st.get("slow"))
+        keys = sorted(set(keys) | set(slow_keys))
         known = set(st.get("known") or [])
         new = [k for k in keys if k not in known]
         old = [k for k in keys if k in known]
         res.update({"new": new, "old": old, "not_run": not_run, "skipped": skipped,
-                    "seconds": round(time.time() - t0, 1)})
+                    "seconds": round(time.time() - t0, 1), "timings": timings})
         # Write the baseline only after a complete, clean run. Recording it while blocking
         # would grandfather the very finding just blocked on; recording it after a partial
         # run would silence the gate for a finding nobody has looked at yet.
         if not new and not not_run:
-            st.update({"last_run": time.time(), "host": HOST, "signature": cur, "known": old})
+            # `slow` describes the latest measurement of each gate. A gate that did not run
+            # this time (its paths did not change) keeps its flag: nothing new was measured.
+            kept = [n for n in (st.get("slow") or []) if n not in timings]
+            st.update({"last_run": time.time(), "host": HOST, "signature": cur, "known": old,
+                       "slow": sorted(set(kept) | set(slow_now)),
+                       "timings": {**(st.get("timings") or {}), **timings}})
             if not old:
                 st.pop("accepted_why", None)
                 st.pop("accepted_at", None)
@@ -532,6 +574,11 @@ def cmd_hook_stop(args) -> int:
         lines += ["", "NOT RUN (out of the %ds budget): %s" % (ns.budget,
                                                                ", ".join(res["not_run"])),
                   '   finish them by hand: python "%s" run --force' % __file__]
+    if any(k.startswith("slow:") for k in res["new"]):
+        lines += ["", "SLOW GATE - seconds this run: " + ", ".join(
+            "%s %.1f" % (n, s) for n, s in sorted(res["timings"].items())),
+                  "   A gate that keeps slowing down ends up cut off by the hook budget."
+                  " Profile it, or track it and `accept --why`."]
     if res["old"]:
         lines += ["", "(%d inherited finding(s) are being tolerated and are not what is "
                       "blocking you)" % len(res["old"])]
@@ -567,6 +614,11 @@ def cmd_status(args, vault: Path) -> int:
     print("Gates    : %s" % ", ".join(g.get("name", "?") for g in cfg.get("gates") or []))
     print("Changed  : %d file(s) since that run" % len(changed))
     print("Gate     : %s" % ("OFF (AUDIT_GATE_OFF)" if gate_off() else "on"))
+    if st.get("timings"):
+        slow = set(st.get("slow") or [])
+        print("Timings  : " + ", ".join(
+            "%s %.1fs%s" % (n, s, " SLOW" if n in slow else "")
+            for n, s in sorted(st["timings"].items())) + "   (last measured)")
     print("\nInherited findings (%d):" % len(known))
     for k in known:
         print("   * %s" % k)
@@ -585,13 +637,17 @@ def cmd_accept(args, vault: Path) -> int:
     sp = state_path(vault, args.state)
     st = load_state(sp)
     cfg, base = load_config(vault, args.config)
-    keys, _, not_run = run_gates(cfg, base, vault, [], True, args.timeout, 0, quiet=args.json)
+    keys, _, not_run, timings = run_gates(cfg, base, vault, [], True, args.timeout, 0,
+                                          quiet=args.json)
     if not_run:
         print("ERROR: %s did not run - refusing to adopt a partial picture."
               % ", ".join(not_run), file=sys.stderr)
         return 2
+    slow_keys, slow_now = slow_findings(cfg, timings, st.get("slow"))
+    keys = sorted(set(keys) | set(slow_keys))
     st.update({"known": keys, "signature": fingerprint(vault), "last_run": time.time(),
-               "host": HOST, "accepted_why": args.why.strip(), "accepted_at": time.time()})
+               "host": HOST, "accepted_why": args.why.strip(), "accepted_at": time.time(),
+               "slow": slow_now, "timings": {**(st.get("timings") or {}), **timings}})
     save_state(sp, st)
     print("Adopted %d finding(s) as the baseline. Reason: %s" % (len(keys), args.why.strip()))
     for k in keys:

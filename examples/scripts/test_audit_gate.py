@@ -54,9 +54,10 @@ def check(name: str, cond: bool, info: str = "") -> None:
     print("  %s %-58s %s" % ("PASS" if cond else "FAIL", name, info))
 
 
-STUB = '''import os, sys
+STUB = '''import os, sys, time
 name = %r
 items = [x for x in (os.environ.get("STUB_" + name.upper().replace("-", "_")) or "").split("|") if x]
+time.sleep(float(os.environ.get("STUB_SLEEP_" + name.upper().replace("-", "_")) or 0))
 log = os.environ.get("STUB_LOG")
 if log:
     open(log, "a", encoding="utf-8").write(name + "\\n")
@@ -299,6 +300,43 @@ def main() -> int:
                         env=shared_finding)
         check("vault A acceptance cannot silence vault B",
               code == 2 and "same finding" in out, "exit=%d" % code)
+
+        # A gate that slows down. The threshold is 1 s and the stub sleeps 2.5 s: wide
+        # enough that a busy machine cannot flip the result. What is measured is the exit
+        # code and the finding key, never a number of seconds. Its own vault, so the
+        # threshold cannot leak into the cases above.
+        print("\n15. a gate slow on TWO consecutive runs is a new finding; one run is not")
+        vault_s, state_s = tmp / "slow-vault", tmp / "slow-state.json"
+        build_vault(vault_s)
+        cfg = json.loads(json.dumps(CONFIG))
+        cfg["gates"][0]["slow_seconds"] = 1
+        (vault_s / "gates.json").write_text(json.dumps(cfg, indent=1), encoding="utf-8")
+        run(vault_s, state_s, "run")
+        note_s = vault_s / "notes" / "a.md"
+        slow = {"STUB_SLEEP_INTEGRITY": "2.5"}
+        touch(note_s, "# slow 1\n")
+        code, out = run(vault_s, state_s, "hook-stop", payload={"cwd": str(vault_s)}, env=slow)
+        check("ONE slow run does not block (load is not evidence)", code == 0,
+              "exit=%d" % code)
+        touch(note_s, "# slow 2\n")
+        code, out = run(vault_s, state_s, "hook-stop", payload={"cwd": str(vault_s)}, env=slow)
+        check("TWO slow runs in a row block, naming the gate and its threshold",
+              code == 2 and "slow: gate `integrity` over 1s" in out, "exit=%d" % code)
+        touch(note_s, "# fast again\n")
+        code, out = run(vault_s, state_s, "hook-stop", payload={"cwd": str(vault_s)})
+        check("fast again -> the finding is gone, no accept needed", code == 0,
+              "exit=%d" % code)
+        touch(note_s, "# slow again 1\n")
+        code, out = run(vault_s, state_s, "hook-stop", payload={"cwd": str(vault_s)}, env=slow)
+        check("after a fast run the count starts over: one slow run still does not block",
+              code == 0, "exit=%d" % code)
+        touch(vault / "notes" / "a.md", "# no threshold, slow twice\n")
+        run(vault, state, "forget")
+        run(vault, state, "run", env=slow)
+        touch(vault / "notes" / "a.md", "# no threshold, slow twice 2\n")
+        code, out = run(vault, state, "run", env=slow)
+        check("a gate with NO slow_seconds is never flagged (the threshold is opt-in)",
+              code == 0 and "slow:" not in out, "exit=%d" % code)
     finally:
         wipe(tmp)
 
