@@ -4,6 +4,41 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.29.0] - 2026-11-12
+
+### Added
+- **`tooling_selfcheck.py` can run suites in parallel: `--jobs N` or `KB_TOOLING_JOBS`.** A
+  serial full run outgrows the time limit of an end-of-turn hook. From then on the gate cannot
+  return to green by itself: it never finishes, so it never writes the mark, so it runs again
+  next turn. On the vault this runner was built for, 66 suites took about 910 seconds serial and
+  about 172 seconds at six jobs, with the same assertion count for every suite.
+
+  The default stays serial. Parallel is only safe for suites that keep to their own temp
+  directory, and the runner cannot know that. Three rules apply when it is on:
+  - A suite with a `# selfcheck: exclusive` comment line runs alone, after the parallel phase.
+    Use it for a suite that mutates real vault documents and restores them.
+  - A suite that is red in the parallel phase is re-run alone, and the second result is the
+    verdict. The first parallel full run had one red suite because the operating system refused
+    a file rename in that suite's own temp directory while the machine was busy.
+  - The re-run is printed on a `~ RE-RUN ALONE` line. A suite that appears there run after run
+    only breaks under load, and that is worth a look.
+- **Five new cases, 17a-17e, in `test_tooling_selfcheck.py`.** 17a failed on the previous
+  release. Four deliberate mutations (compare the timestamp again, ignore the exclusive marker,
+  drop the re-run, make parallel the default) each turn exactly one case red. The parallel cases
+  measure whether the intervals of toy suites overlap, never how many seconds anything took.
+- **`docs/blueprint.md`: "A timestamp is not a change, and selection does not help when the
+  shared part moved".** The two failures behind this release, and why each hid the other.
+
+### Changed
+- **The tooling fingerprint is content, not modification time.** It was `[mtime, size]`. A sync
+  client, a restore or a checkout rewrites timestamps and leaves every byte alone, and the gate
+  read that as a change and re-ran the suite. Each entry is now `[mtime_ns, size, sha1]` and
+  "changed" is decided by size and hash. The timestamp only saves re-reading a file whose time
+  and size did not move, so the quiet path still costs one `stat` per file.
+
+  A green mark written by an earlier release has no hashes. It is treated as changed, so the
+  first hook after upgrading does one full run and rewrites the mark.
+
 ## [1.28.0] - 2026-10-23
 
 ### Added
@@ -1399,6 +1434,7 @@ caught it.
   routine template, and a runnable demo vault.
 - MIT license.
 
+[1.29.0]: https://github.com/chuong1224/harness-kb/releases/tag/v1.29.0
 [1.28.0]: https://github.com/chuong1224/harness-kb/releases/tag/v1.28.0
 [1.27.0]: https://github.com/chuong1224/harness-kb/releases/tag/v1.27.0
 [1.26.1]: https://github.com/chuong1224/harness-kb/releases/tag/v1.26.1

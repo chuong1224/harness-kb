@@ -110,7 +110,8 @@ def wipe(p):
 
 def run(argv, stdin=None, env_extra=None):
     env = dict(os.environ)
-    for k in ("KB_TOOLING_GATE_OFF", "KB_TOOLING_STATE", "KB_TOOLING_TIMEOUT"):
+    for k in ("KB_TOOLING_GATE_OFF", "KB_TOOLING_STATE", "KB_TOOLING_TIMEOUT",
+              "KB_TOOLING_JOBS"):
         env.pop(k, None)
     env["KB_TOOLING_ROOTS"] = "Ops"
     env.update(env_extra or {})
@@ -275,6 +276,67 @@ def main() -> int:
         code, out = run(base("hook-stop"), stdin=stop_payload())
         report("17. hook-stop with nothing changed is silent and runs no suite",
                code == 0 and out.strip() == "" and runs_count() == n, out + str(runs_count()))
+
+        # A sync client, a restore or a checkout rewrites timestamps and leaves every byte
+        # alone. That is not a change. (The other direction - content changed - is case 9.)
+        tool = att().joinpath("tool_x.py")
+        stamp = (tool.stat().st_mtime_ns // 10 ** 9 - 5) * 10 ** 9
+        os.utime(tool, ns=(stamp, stamp))
+        code, out = run(base("hook-stop"), stdin=stop_payload())
+        report("17a. only the TIMESTAMP of a tool moved, content intact -> silent, runs no suite",
+               code == 0 and out.strip() == "" and runs_count() == n
+               and tool.stat().st_mtime_ns == stamp, out + str(runs_count()))
+
+        # --- parallel runs ---------------------------------------------------------
+        # Each toy suite records the interval it was alive. The measurement is whether
+        # intervals OVERLAP, never how many seconds anything took.
+        def timed_suite(name, extra=""):
+            return ("import pathlib, time\n" + extra +
+                    "t0 = time.time()\ntime.sleep(2)\n"
+                    "pathlib.Path(__file__).with_name('span_%s.txt').write_text("
+                    "'%%r %%r' %% (t0, time.time()))\nprint('[PASS] lived')\n" % name)
+
+        def span(name):
+            a, b = att().joinpath("span_%s.txt" % name).read_text().split()
+            return float(a), float(b)
+
+        def overlap(x, y):
+            return x[0] < y[1] and y[0] < x[1]
+
+        for name in ("a", "b"):
+            write_test("test_par_%s.py" % name, timed_suite(name))
+        write_test("test_alone.py", timed_suite("alone", "# selfcheck: exclusive\n"))
+        code, out = run(base("run", "--jobs", "3"))
+        sa, sb, sx = span("a"), span("b"), span("alone")
+        report("17b. --jobs 3 -> ordinary suites run at the SAME time, and the run is green",
+               code == 0 and "ALL PASS" in out and overlap(sa, sb), out + repr((sa, sb)))
+        report("17c. a suite declaring `# selfcheck: exclusive` overlaps NO other suite",
+               code == 0 and not overlap(sx, sa) and not overlap(sx, sb), repr((sa, sb, sx)))
+
+        code, out = run(base("run"))
+        sa, sb = span("a"), span("b")
+        report("17d. without --jobs the run stays serial (parallel is opt-in)",
+               code == 0 and not overlap(sa, sb), out + repr((sa, sb)))
+        for name in ("par_a", "par_b", "alone"):
+            att().joinpath("test_%s.py" % name).unlink()
+
+        # Two suites fight over one lock file: together exactly one is red, alone both pass.
+        # That red is a broken measurement - re-run it alone, and SAY that it was re-run.
+        contend = ("import pathlib, sys, time\n"
+                   "k = pathlib.Path(__file__).with_name('lock.txt')\n"
+                   "try:\n    k.open('x').close()\n"
+                   "except FileExistsError:\n    print('[FAIL] lost the lock'); sys.exit(1)\n"
+                   "time.sleep(2)\nk.unlink()\nprint('[PASS] held the lock')\n")
+        for name in ("a", "b"):
+            write_test("test_contend_%s.py" % name, contend)
+        run(base("forget"))
+        code, out = run(base("run", "--jobs", "3"))
+        report("17e. red ONLY under parallel load -> re-run alone, green, and reported",
+               code == 0 and "ALL PASS" in out and "RE-RUN ALONE" in out, out)
+        for name in ("a", "b"):
+            att().joinpath("test_contend_%s.py" % name).unlink()
+        run(base("forget"))
+        run(base("run"))                          # the mark the next block expects
 
         # --- edges -----------------------------------------------------------------
         write_test("test_slow.py", TEST_SLOW)

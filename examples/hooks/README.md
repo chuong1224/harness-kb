@@ -102,10 +102,20 @@ list you must remember to append to is the same failure mode one level up.
 python examples/scripts/tooling_selfcheck.py list          # what would run, and what has no test
 python examples/scripts/tooling_selfcheck.py run           # run everything now
 python examples/scripts/tooling_selfcheck.py run --if-stale  # what the hook calls
+python examples/scripts/tooling_selfcheck.py run --jobs 6     # suites at the same time
 ```
+
+"Changed" means the **content** of a tooling file changed. A sync client or a checkout that only
+rewrites timestamps does not trigger a run.
+
+When the full run no longer fits inside the hook's time limit, set `KB_TOOLING_JOBS` (or pass
+`--jobs N`) to run suites in parallel. It is opt-in: use it only when your suites keep to their own
+temp directories. Mark a suite that mutates real vault documents with a `# selfcheck: exclusive`
+comment line and it runs alone, after the parallel phase. A suite that is red in the parallel phase
+is re-run alone and reported on a `~ RE-RUN ALONE` line; the second result is the verdict.
 
 Two properties to keep if you reimplement it: a **red run must not update the green marker** (or
 the gate goes quiet exactly when it matters), and the hook must **never block twice in one turn**
 — `stop_hook_active` in the payload tells you it already did. See `../scripts/test_tooling_selfcheck.py`
-for the 20 cases, including the one that matters most: a mistyped `--vault` used to find no suites,
+for the cases, including the one that matters most: a mistyped `--vault` used to find no suites,
 report green, and silence the gate forever.

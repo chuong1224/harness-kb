@@ -1,10 +1,11 @@
 {
   "schema_version": 1,
   "product": "harness-kb",
-  "version": "1.28.0",
+  "version": "1.29.0",
   "repository": "https://github.com/chuong1224/harness-kb",
   "default_cache_seconds": 86400,
   "migration_impact": [
+    "The tooling selfcheck now fingerprints tooling by content (size plus a hash) instead of modification time; a green mark written by an earlier release has no hashes, so the first hook after upgrading does one full run and rewrites it. Parallel runs are opt-in through --jobs N or KB_TOOLING_JOBS; mark a suite that mutates real vault documents with a '# selfcheck: exclusive' comment line.",
     "The tooling selfcheck now parses every tooling file under attachments/ and refuses a tempfile.TemporaryDirectory, mkdtemp, mkstemp or NamedTemporaryFile call without a prefix; pass prefix=\"<tool-name>-\".",
     "The tooling selfcheck now parses each suite it ran and refuses three assertion shapes that cannot fail: a constant assert, a call-free value compared with itself, and report(name, True) on a straight-line path; rewrite them against an independent expected value or delete them.",
     "The tooling selfcheck now refuses a suite that prints both a [PASS] label per assertion and a PASS n/m roll-up of the same assertions; drop the roll-up and keep the labels.",

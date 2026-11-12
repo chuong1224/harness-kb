@@ -410,6 +410,41 @@ This is a production design case study. The generic `examples/scripts/tooling_se
 reference still runs the complete discovered suite set; this release does not add scoped execution
 to the public scaffold.
 
+### A timestamp is not a change, and selection does not help when the shared part moved
+
+Two failures arrived together and each hid the other.
+
+The first was in the fingerprint. It compared modification time and size, to the nanosecond. One
+day more than half the tooling files lost the sub-second part of their timestamps — a sync client
+is the likely cause, version control showed no change in any of them. The gate read every one as
+changed. Shared infrastructure was among them, so the scoped selection above correctly fell back
+to a full run, on every turn. **A fingerprint must ask the question the gate cares about.** The
+gate cares whether the code changed, so the fingerprint is now size plus a content hash; the
+timestamp only saves re-reading a file whose time and size did not move.
+
+The second was that the full run no longer fitted. The suite had grown to about fifteen minutes
+of serial work, against an end-of-turn limit of under six. A gate in that state cannot return to
+green by itself: it never finishes, so it never writes the mark, so it runs again next turn. Scoped
+selection does not rescue it, because a change to shared tooling is exactly when selection gives
+up. The remaining lever is to run suites at the same time, and three rules made that safe enough
+to rely on:
+
+- **Suites that mutate real documents run alone.** They break a document on purpose and restore
+  it; another suite reading the vault in that window fails for no fault of its own. They run after
+  the parallel phase, one at a time. The reference runner asks a suite to say so with a
+  `# selfcheck: exclusive` comment.
+- **Red under load is re-run alone, and the second result is the verdict.** The first parallel
+  full run had one red suite: a file rename inside that suite's own temp directory was refused by
+  the operating system while the machine was busy. That says nothing about the code. A real defect
+  is red both times.
+- **The re-run is printed.** A retry nobody can see is how a suite that only breaks under load
+  stays broken. The same name on that line run after run is the signal to go and look.
+
+Measured on the production vault: 66 suites, about 910 seconds serial, about 172 seconds at six
+jobs, with the same assertion count for every suite and no file in the vault changed by the run.
+The reference runner ships this as `--jobs N` and keeps the serial default, because whether your
+suites stay inside their own temp directories is something you know and the runner does not.
+
 ### One negative reading of a probabilistic component is not a verdict
 
 Every gate above assumes the thing it measures answers the same way twice. Some parts of an agent

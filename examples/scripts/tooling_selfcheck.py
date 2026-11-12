@@ -21,9 +21,12 @@ THE FIX. Two layers, and neither of them asks an agent to remember anything:
      was touched and a suite is red -> **exit 2**, which blocks the turn from ending and
      hands the failure back to the model to fix.
 
-"Changed" is mtime+size over every `attachments/*.py` (tools included: editing a tool
-invalidates yesterday's green run just as much as editing its test), compared against the
-fingerprint of the last GREEN run. That marker is a per-machine, per-vault,
+"Changed" means the CONTENT changed (size plus a hash) of any `attachments/*.py` (tools
+included: editing a tool invalidates yesterday's green run just as much as editing its
+test), compared against the fingerprint of the last GREEN run. The modification time is
+only a shortcut that saves re-reading a file; it never decides. A sync client, a restore
+or a checkout rewrites timestamps without touching a byte, and a gate that reads that as
+"everything changed" re-runs the whole suite on every turn. That marker is a per-machine, per-vault,
 per-interpreter cache kept OUTSIDE the vault: two machines edit at different times, and a
 marker inside a synced folder is one more file for the sync to conflict over. The default
 filename includes hashes of the canonical vault root and the Python runtime, so neither
@@ -68,6 +71,20 @@ file, reading the suite's own declaration) rather than by pattern-matching the e
 - a fixture can print any string it likes, and the same exception arrives from causes the
 label does not cover. A verdict a gate states as fact must be measured, not parsed.
 
+A SUITE TOO SLOW FOR ITS HOOK IS A GATE THAT NEVER FINISHES. Suites accumulate; a serial
+run that once took a minute outgrows the hook's time limit, and from then on the gate
+reports "not finished" instead of a verdict. `--jobs N` (or KB_TOOLING_JOBS) runs suites
+N at a time. It is opt-in, because it is only safe for suites that keep to their own
+temp directory, and three rules keep it honest:
+  * A suite that mutates REAL vault documents says so with a comment line
+    `# selfcheck: exclusive`. Those run alone, after the parallel phase, so no other suite
+    reads a document while it is deliberately broken.
+  * A suite that is red in the parallel phase is RE-RUN ALONE, and that second result is
+    the verdict. Load makes file operations fail in ways that say nothing about the code;
+    a real defect is red both times.
+  * The re-run is PRINTED (`~ RE-RUN ALONE ...`). A retry nobody can see hides a suite
+    that only breaks under load; the same name appearing run after run is the signal.
+
 USAGE
     tooling_selfcheck.py run [--if-stale]     # run everything; exit 1 if any suite fails
     tooling_selfcheck.py list                 # suites found + tools with no test beside them
@@ -76,6 +93,7 @@ USAGE
     tooling_selfcheck.py forget               # drop the green marker, forcing a full run
 
 Flags: --vault PATH - --state PATH - --timeout SECONDS (default 300, per suite) - --json
+       --jobs N (suites at a time; default 1, or KB_TOOLING_JOBS)
 Kill switch: KB_TOOLING_GATE_OFF=1 (the hook allows everything; the runner still works).
 
 Exit: 0 = green / nothing to do - 1 = a suite FAILED, could not be measured, or coverage
@@ -95,6 +113,7 @@ import socket
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 for _s in (sys.stdout, sys.stderr):
@@ -221,17 +240,60 @@ def tools_without_test(vault: Path):
     return sorted(out)
 
 
-def signature(vault: Path) -> dict:
+def _content_hash(p: Path) -> str:
+    try:
+        return hashlib.sha1(p.read_bytes()).hexdigest()
+    except OSError:
+        return ""
+
+
+def signature(vault: Path, previous=None) -> dict:
     """Fingerprint of ALL tooling: touching a tool invalidates the last green run just as
-    much as touching a test."""
+    much as touching a test.
+
+    Each entry is `[mtime_ns, size, sha1]`, and what DECIDES "changed" is the content
+    (`size` + `sha1`) - see `changed_files`. Seen in practice: a sync client stripped the
+    sub-second part from the timestamps of more than half the tooling files and left every
+    byte alone. A timestamp fingerprint called all of them changed, shared tooling among
+    them, so every turn became a full run that no longer fitted inside the hook - and the
+    gate could not get back to green by itself.
+
+    The timestamp survives only as a shortcut: an entry of `previous` with the same
+    `mtime_ns` and `size` lends its stored hash and the file is not read, so the quiet path
+    still costs one `stat` per file."""
+    previous = previous if isinstance(previous, dict) else {}
     sig = {}
     for p in walk_attachments(vault):
         try:
             st = p.stat()
         except OSError:
             continue
-        sig[str(p.relative_to(vault)).replace("\\", "/")] = [int(st.st_mtime), st.st_size]
+        rel = str(p.relative_to(vault)).replace("\\", "/")
+        old = previous.get(rel)
+        if (isinstance(old, list) and len(old) >= 3
+                and old[0] == st.st_mtime_ns and old[1] == st.st_size):
+            digest = old[2]
+        else:
+            digest = _content_hash(p)
+        sig[rel] = [st.st_mtime_ns, st.st_size, digest]
     return sig
+
+
+def changed_files(old: dict, new: dict) -> set:
+    """Files whose CONTENT differs between two fingerprints (added and removed count too).
+
+    An entry with no hash is a mark written by an earlier release: there is no content to
+    compare, so it is treated as changed and the next green run rewrites the mark. Guessing
+    "unchanged" from a format this code cannot read would be the quiet failure."""
+    old = old if isinstance(old, dict) else {}
+    new = new if isinstance(new, dict) else {}
+    out = set()
+    for k in old.keys() | new.keys():
+        a, b = old.get(k), new.get(k)
+        if not isinstance(a, list) or not isinstance(b, list) or len(a) < 3 or len(b) < 3 \
+                or not a[2] or not b[2] or a[1:3] != b[1:3]:
+            out.add(k)
+    return out
 
 
 def load_state(path: Path) -> dict:
@@ -285,11 +347,11 @@ def stale(vault: Path, path: Path):
         if not isinstance(runtime_old, dict):
             return True, "the old green mark has no interpreter fingerprint"
         return True, "the interpreter running the gate changed"
-    cur = signature(vault)
-    if cur == old:
+    cur = signature(vault, old)
+    changed = sorted(changed_files(old, cur))
+    if not changed:
         return False, "nothing changed since the green run of %s" % (
             time.strftime("%d %b %H:%M", time.localtime(st.get("last_ok") or 0)))
-    changed = sorted(set(cur) ^ set(old)) or sorted(k for k in cur if cur[k] != old.get(k))
     return True, "changed: " + ", ".join(changed[:3]) + ("..." if len(changed) > 3 else "")
 
 
@@ -716,16 +778,68 @@ def run_one(test: Path, timeout: int) -> dict:
             "seconds": round(time.perf_counter() - t0, 1), "output": out}
 
 
-def run_all(vault: Path, timeout: int, quiet: bool = False):
+EXCLUSIVE_RE = re.compile(r"(?mi)^[ \t]*#[ \t]*selfcheck:[ \t]*exclusive\b")
+
+
+def must_run_alone(test: Path) -> bool:
+    """A suite that declares `# selfcheck: exclusive` mutates real vault documents and
+    restores them; anything reading the vault meanwhile sees the broken state and goes red
+    for no fault of its own. A source that cannot be read is treated as exclusive: when in
+    doubt, be slow and right."""
+    try:
+        return bool(EXCLUSIVE_RE.search(test.read_text(encoding="utf-8", errors="replace")))
+    except OSError:
+        return True
+
+
+def default_jobs() -> int:
+    """Serial unless asked. Parallel is only safe for suites that keep to their own temp
+    directory, and that is the operator's knowledge, not something to assume."""
+    env = (os.environ.get("KB_TOOLING_JOBS") or "").strip()
+    return int(env) if env.isdigit() and int(env) > 0 else 1
+
+
+def run_all(vault: Path, timeout: int, quiet: bool = False, jobs: int = 1):
     """Run every discovered suite. Returns (results, the suites that were on disk).
 
     The suite list is returned as well as the results because a suite that VANISHED can
     only be noticed by comparing what is on disk against the last green mark - and a
-    deleted file produces no result to inspect."""
+    deleted file produces no result to inspect.
+
+    `jobs` > 1: suites that do not declare themselves exclusive run in parallel first; a
+    suite that is red there is re-run alone, and the exclusive ones run alone last. Measured
+    on the vault this was built for: 66 suites, about 910 s serial, about 172 s at 6 jobs,
+    the same assertion count for every suite."""
     tests = discover(vault)
+    pool = [t for t in tests if not must_run_alone(t)] if jobs > 1 else []
+    if len(pool) < 2:
+        pool = []
+    alone = [t for t in tests if t not in pool]
+    if pool and not quiet:
+        print("%d suites in parallel (%d jobs), %d alone"
+              % (len(pool), min(jobs, len(pool)), len(alone)))
+
+    def rounds():
+        again = []
+        if pool:
+            with ThreadPoolExecutor(max_workers=min(jobs, len(pool))) as ex:
+                for t, res in zip(pool, ex.map(lambda t: run_one(t, timeout), pool)):
+                    # Red while sharing the machine is not yet evidence about the code.
+                    # The run with authority is the one where the suite had it to itself.
+                    if classify(res) == "FAIL":
+                        again.append((t, res))
+                    else:
+                        yield res
+        for t, first in again:
+            if not quiet:
+                tail = (first["output"].strip().splitlines() or [""])[-1]
+                print("~ RE-RUN ALONE %s - red in the parallel phase (%s)" % (t.name, tail[:160]))
+            yield run_one(t, timeout)
+        for t in alone:
+            yield run_one(t, timeout)
+
     results = []
-    for t in tests:
-        res = run_one(t, timeout)
+    for res in rounds():
         results.append(res)
         if not quiet:
             # Print the assertion count on every line. It is the number the next run
@@ -771,7 +885,8 @@ def cmd_run(args, vault: Path, details=None) -> int:
         st_old = load_state(sp)
         mark_old = st_old.get("counts") if isinstance(st_old.get("counts"), dict) else {}
         reason = (getattr(args, "reason", "") or "").strip()
-        results, tests = run_all(vault, args.timeout, quiet=args.json)
+        results, tests = run_all(vault, args.timeout, quiet=args.json,
+                                 jobs=getattr(args, "jobs", 0) or default_jobs())
         # Broken code and broken measurement both BLOCK - but they get separate names,
         # because the repair for one is the opposite of the repair for the other.
         no_lib = [r for r in results if classify(r) == "MISSING-LIB"]
@@ -829,13 +944,13 @@ def cmd_run(args, vault: Path, details=None) -> int:
                 print("No suites found (%s/**/attachments/test_*.py)." % vault.name)
             save_state(sp, {"last_ok": time.time(), "host": HOST, "tests": 0,
                             "runtime": runtime_fingerprint(),
-                            "signature": signature(vault)})
+                            "signature": signature(vault, st_old.get("signature"))})
             return 0
         if clean and not miscounted and (not (dropped or vanished) or reason):
             mark = {"last_ok": time.time(), "host": HOST, "tests": len(results),
                     "skipped": skipped_items, "counts": counts,
                     "runtime": runtime_fingerprint(),
-                    "signature": signature(vault)}
+                    "signature": signature(vault, st_old.get("signature"))}
             if reason and (dropped or vanished):
                 # Lowering the mark is a deliberate act and must leave a trace: a mark that
                 # fell for a forgotten reason is indistinguishable next time from one that
@@ -1168,6 +1283,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--vault", default="", help="vault root (default: nearest marker dir)")
     ap.add_argument("--state", default="", help="green-marker file (default: per-machine cache)")
     ap.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT, help="seconds per suite")
+    ap.add_argument("--jobs", type=int, default=0,
+                    help="suites to run at a time (default 1, or KB_TOOLING_JOBS); suites"
+                         " declaring `# selfcheck: exclusive` always run alone")
     ap.add_argument("--json", action="store_true")
     return ap
 
