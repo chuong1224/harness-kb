@@ -60,7 +60,8 @@ USAGE
     claim.py steal <path> [--why]  # take over from a stream you know is dead (logged)
     claim.py gc                    # drop claim files of long-dead streams
 
-Common flags: --stream ID (default $KB_CLAIM_STREAM) - --vault PATH - --json
+Common flags: --stream ID (default $KB_CLAIM_STREAM, then $CLAUDE_CODE_SESSION_ID[:12]
+like the hook, then 'manual') - --vault PATH - --json
 Escape hatch: KB_CLAIM_OFF=1 disables the gate entirely.
 
 Exit codes: 0 = allowed / command ok - 1 = blocked (or command failed) - 2 = HOOK BLOCK.
@@ -571,7 +572,13 @@ def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="Mechanical per-file lock for multi-agent vaults.")
     ap.add_argument("cmd", choices=["hook", "end", "status", "check", "take", "release", "steal", "gc"])
     ap.add_argument("path", nargs="?", help="absolute path, or path relative to the vault")
-    ap.add_argument("--stream", default=os.environ.get("KB_CLAIM_STREAM") or "manual")
+    # Fall back to the first 12 characters of CLAUDE_CODE_SESSION_ID, the same name the
+    # hook writes. Without it a session's own `release <file>` runs as 'manual', reports
+    # "was not held", and leaves the session's claim blocking its own commit tooling.
+    ap.add_argument("--stream", default=os.environ.get("KB_CLAIM_STREAM")
+                    or (os.environ.get("CLAUDE_CODE_SESSION_ID") or "")[:12] or "manual",
+                    help="stream id (default $KB_CLAIM_STREAM, then the first 12 characters "
+                         "of $CLAUDE_CODE_SESSION_ID as the hook uses, then 'manual')")
     ap.add_argument("--agent", default=os.environ.get("KB_CLAIM_AGENT") or "agent")
     ap.add_argument("--why", default="", help="why you hold it - shown in the block message")
     ap.add_argument("--vault", default="", help="vault root (default: nearest marker dir)")

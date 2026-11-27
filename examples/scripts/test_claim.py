@@ -74,7 +74,7 @@ def run(argv, stdin=None, env_extra=None):
     env = dict(os.environ)
     env["KB_CLAIM_STREAM_TTL"] = str(STREAM_TTL)
     env["KB_CLAIM_FILE_TTL"] = str(FILE_TTL)
-    for k in ("KB_CLAIM_OFF", "KB_CLAIM_STREAM", "KB_CLAIM_DIR"):
+    for k in ("KB_CLAIM_OFF", "KB_CLAIM_STREAM", "KB_CLAIM_DIR", "CLAUDE_CODE_SESSION_ID"):
         env.pop(k, None)
     env.update(env_extra or {})
     # stdin is fed as UTF-8 BYTES, the way the agent runtime feeds a hook. Text mode here
@@ -231,6 +231,21 @@ def main() -> int:
         code, out = run(["release", "--all", "--stream", "B", "--vault", str(vault)])
         code2, out2 = run(["check", "ops/runbook.md", "--stream", "A", "--vault", str(vault)])
         report("22. release --all frees the file without waiting for the TTL",
+               code == 0 and code2 == 0, out + out2)
+
+        # A session that types `release <file>` without --stream must free the claim its
+        # own hook wrote (the hook names the stream session_id[:12]). Before 1.30.1 the CLI
+        # defaulted to 'manual', said "was not held", and the claim stayed in place.
+        session = "G-session-longer-than-12"
+        reset()
+        code0, out0 = hook("Edit", shared, session)
+        report("22b0. precondition: the session's hook holds the file",
+               code0 == 0 and keys_of(session[:12]) == ["ops/runbook.md"],
+               out0 + repr(keys_of(session[:12])))
+        code, out = run(["release", "ops/runbook.md", "--vault", str(vault)],
+                        env_extra={"CLAUDE_CODE_SESSION_ID": session})
+        code2, out2 = run(["check", "ops/runbook.md", "--stream", "B", "--vault", str(vault)])
+        report("22b. release without --stream frees the claim the session's hook wrote",
                code == 0 and code2 == 0, out + out2)
 
         reset()

@@ -4,6 +4,20 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.30.1] - 2026-11-27
+
+### Fixed
+- **`claim.py release <file>` now frees the claim its own session's hook wrote.** The hook
+  names a stream by the first 12 characters of the agent's session id, but the CLI defaulted
+  `--stream` to `$KB_CLAIM_STREAM` or `manual`. A session that ran `release <file>` without
+  `--stream` was told the file "was not held", and the claim kept blocking that same
+  session's own commit tooling. The CLI now falls back to the first 12 characters of
+  `$CLAUDE_CODE_SESSION_ID` before `manual`, the same name the hook uses.
+- **Two new assertions in `test_claim.py` (22b0, 22b).** 22b failed on the previous release
+  with "was not held"; 22b0 proves the hook really held the file, so the failure is for the
+  stated reason. The test runner now also strips `CLAUDE_CODE_SESSION_ID` from the child
+  environment, so the other cases keep their explicit stream names.
+
 ## [1.30.0] - 2026-11-12
 
 ### Added
@@ -1460,6 +1474,7 @@ caught it.
   routine template, and a runnable demo vault.
 - MIT license.
 
+[1.30.1]: https://github.com/chuong1224/harness-kb/releases/tag/v1.30.1
 [1.30.0]: https://github.com/chuong1224/harness-kb/releases/tag/v1.30.0
 [1.29.0]: https://github.com/chuong1224/harness-kb/releases/tag/v1.29.0
 [1.28.0]: https://github.com/chuong1224/harness-kb/releases/tag/v1.28.0
