@@ -61,6 +61,24 @@ def sha256_file(path):
     return sha256_bytes(path.read_bytes())
 
 
+def replace_with_retry(source, destination, attempts=5):
+    """os.replace that rides out a short Windows file lock.
+
+    Antivirus, the search indexer or a cloud-sync client can hold a just-written file for a
+    few hundred milliseconds, and os.replace then fails with WinError 5 (PermissionError).
+    Only PermissionError is retried; any other error surfaces at once. Waits 0.1 s, 0.2 s,
+    0.3 s, 0.4 s between tries, about one second in total, then re-raises.
+    """
+    for attempt in range(attempts):
+        try:
+            os.replace(source, destination)
+            return
+        except PermissionError:
+            if attempt + 1 >= attempts:
+                raise
+            time.sleep(0.1 * (attempt + 1))
+
+
 def atomic_write(path, data):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -70,7 +88,7 @@ def atomic_write(path, data):
             fh.write(data)
             fh.flush()
             os.fsync(fh.fileno())
-        os.replace(tmp_name, str(path))
+        replace_with_retry(tmp_name, str(path))
     except Exception:
         try:
             os.unlink(tmp_name)

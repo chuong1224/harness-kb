@@ -357,6 +357,50 @@ def main():
         final_verify = run([sys.executable, vault1 / ".harness" / "harness.py", "verify", vault1])
         check("full lifecycle leaves the original harness green", final_verify.returncode == 0, text(final_verify))
 
+        # Windows (antivirus, indexer, cloud sync) can hold a just-written file for a few
+        # hundred milliseconds; os.replace then fails with WinError 5. That lock cannot be
+        # produced on demand, so the OS error is simulated at os.replace while the real
+        # atomic_write body runs.
+        import importlib.util
+        from unittest import mock
+        spec = importlib.util.spec_from_file_location("harness_under_test", ROOT / "examples" / "scripts" / "harness.py")
+        hmod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hmod)
+        target = temp / "lock-test" / "manifest.json"
+        target.parent.mkdir(parents=True)
+        target.write_bytes(b"old\n")
+        real_replace = os.replace
+        calls = {"n": 0}
+
+        def locked_twice(src, dst):
+            calls["n"] += 1
+            if calls["n"] <= 2:
+                raise PermissionError(13, "Access is denied", str(dst))
+            return real_replace(src, dst)
+
+        try:
+            with mock.patch.object(hmod.os, "replace", locked_twice):
+                hmod.atomic_write(target, b"new\n")
+        except PermissionError:
+            pass
+        check("atomic_write survives two transient Windows locks and leaves no temp file",
+              target.read_bytes() == b"new\n" and calls["n"] == 3
+              and not list(target.parent.glob("manifest.json.*.tmp")), calls)
+
+        def locked_forever(src, dst):
+            raise PermissionError(13, "Access is denied", str(dst))
+
+        raised = False
+        before = target.read_bytes()
+        with mock.patch.object(hmod.os, "replace", locked_forever):
+            try:
+                hmod.atomic_write(target, b"never\n")
+            except PermissionError:
+                raised = True
+        check("atomic_write still fails on a lasting lock, keeps the old file, leaves no temp file",
+              raised and target.read_bytes() == before
+              and not list(target.parent.glob("manifest.json.*.tmp")))
+
     # The workspace holds copied git repositories, and git marks its object files read-only
     # on Windows. A plain rmtree with ignore_errors left every run behind, silently.
     check("the throwaway workspace is fully removed, read-only git objects included",
