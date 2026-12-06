@@ -4,6 +4,17 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.30.5] - 2026-12-06
+
+### Removed
+- **The standalone date-parsing case in `test_routine_guard.py`.** It called
+  `report_date()` directly and checked one report line. Breaking `DEFAULT_DATE_PATTERN`
+  three ways (dates with slashes, a broken `Last run` anchor, day-month-year order) on a
+  copy of the guard already failed three `wait-report` cases through the real CLI with the
+  case removed (today's report, report refreshed mid-wait, report dated tomorrow); the
+  direct case only added a fourth failing label. The suite now has 12 assertions, all
+  passing. No change to `routine_guard.py`.
+
 ## [1.30.4] - 2026-12-06
 
 ### Fixed
@@ -1510,6 +1521,7 @@ caught it.
   routine template, and a runnable demo vault.
 - MIT license.
 
+[1.30.5]: https://github.com/chuong1224/harness-kb/releases/tag/v1.30.5
 [1.30.4]: https://github.com/chuong1224/harness-kb/releases/tag/v1.30.4
 [1.30.3]: https://github.com/chuong1224/harness-kb/releases/tag/v1.30.3
 [1.30.2]: https://github.com/chuong1224/harness-kb/releases/tag/v1.30.2

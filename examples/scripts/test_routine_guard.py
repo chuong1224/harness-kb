@@ -178,14 +178,9 @@ def case_future_report_fails_closed():
     cleanup(d)
 
 
-def case_date_parsing():
-    d, p = mk_report(None)
-    Path(p).write_text("**Last run:** 2026-08-04 10:17 - **Scanned:** 156 notes\n",
-                       encoding="utf-8")
-    got = rg.report_date(Path(p), rg.DEFAULT_DATE_PATTERN)
-    report("date parsing: picks 2026-08-04 out of the real report line", got == "2026-08-04",
-           "got=%r" % got)
-    cleanup(d)
+# No standalone date-parsing case: breaking DEFAULT_DATE_PATTERN (date with slashes,
+# a broken "Last run" anchor, day-month-year order) already fails three wait-report
+# cases above through the real CLI, so a fourth label caught nothing new (release 1.30.5).
 
 
 # -------------------------------------------------------------------- wait-quiet
@@ -273,7 +268,6 @@ def main():
     case_report_arrives_midwait()
     case_missing_report_fails_closed()
     case_future_report_fails_closed()
-    case_date_parsing()
     case_detection_filters()
     case_ignores_self()
     case_blocks_on_other()
