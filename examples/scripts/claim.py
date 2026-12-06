@@ -61,7 +61,7 @@ USAGE
     claim.py gc                    # drop claim files of long-dead streams
 
 Common flags: --stream ID (default $KB_CLAIM_STREAM, then $CLAUDE_CODE_SESSION_ID[:12]
-like the hook, then 'manual') - --vault PATH - --json
+like the hook, then 'manual'; the hooks also prefer $KB_CLAIM_STREAM) - --vault PATH - --json
 Escape hatch: KB_CLAIM_OFF=1 disables the gate entirely.
 
 Exit codes: 0 = allowed / command ok - 1 = blocked (or command failed) - 2 = HOOK BLOCK.
@@ -521,6 +521,17 @@ def read_hook_payload() -> dict:
     return d if isinstance(d, dict) else {}
 
 
+def hook_stream(d: dict) -> str:
+    """Stream name for the hooks, in the SAME order as the CLI's --stream default.
+
+    $KB_CLAIM_STREAM (full name) wins; otherwise the first 12 characters of session_id.
+    The hooks only see the variable if it is in the agent runtime's own environment (its
+    settings `env` block, or set before launch); an `export` inside one shell command does
+    not reach them. The name must be unique per session: two sessions sharing it are one
+    stream to the lock and will not block each other."""
+    return os.environ.get("KB_CLAIM_STREAM") or (d.get("session_id") or "")[:12]
+
+
 def cmd_hook(args) -> int:
     """PreToolUse. Fails OPEN on anything unexpected: a broken lock must not freeze a
     session; it may only block when it is certain another stream holds the file."""
@@ -531,7 +542,7 @@ def cmd_hook(args) -> int:
         return 0
     ti = d.get("tool_input") or {}
     target = ti.get("file_path") or ti.get("notebook_path") or ti.get("path")
-    stream = (d.get("session_id") or "")[:12]
+    stream = hook_stream(d)
     if not target or not stream:
         return 0                                  # cannot identify the stream - let it pass
     if args.vault:
@@ -558,7 +569,7 @@ def cmd_hook(args) -> int:
 def cmd_end(args) -> int:
     """SessionEnd - release immediately so the next stream doesn't wait out the TTL."""
     d = read_hook_payload()
-    stream = (d.get("session_id") or "")[:12]
+    stream = hook_stream(d)                       # same name the PreToolUse hook claimed with
     if not stream:
         return 0
     vault = Path(args.vault) if args.vault else find_vault(Path(d.get("cwd") or os.getcwd()))

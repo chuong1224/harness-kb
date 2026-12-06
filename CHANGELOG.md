@@ -4,6 +4,21 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.30.3] - 2026-12-06
+
+### Fixed
+- **The `claim.py` hooks now honour `$KB_CLAIM_STREAM` like the CLI does.** The
+  `PreToolUse` hook and the `SessionEnd` hook named the stream only by the first 12
+  characters of the session id, while `claim.py --stream` defaults to `$KB_CLAIM_STREAM`
+  first. A session running with that variable got two names: its edits were claimed under
+  the session id, its `release` and commit tooling looked under the variable, and it blocked
+  itself. Both hooks now use the variable (full name) first, then `session_id[:12]`. The
+  hooks only see the variable when it is in the agent runtime's own environment, and the
+  name must be unique per session, or parallel sessions become one stream to the lock.
+- **Two new assertions in `test_claim.py` (22c, 23b).** 22c failed on 1.30.2 with "was not
+  held"; 23b failed when only the `PreToolUse` hook was fixed, so a fix that leaves
+  `SessionEnd` on the old name is caught.
+
 ## [1.30.2] - 2026-12-06
 
 ### Fixed
@@ -1486,6 +1501,7 @@ caught it.
   routine template, and a runnable demo vault.
 - MIT license.
 
+[1.30.3]: https://github.com/chuong1224/harness-kb/releases/tag/v1.30.3
 [1.30.2]: https://github.com/chuong1224/harness-kb/releases/tag/v1.30.2
 [1.30.1]: https://github.com/chuong1224/harness-kb/releases/tag/v1.30.1
 [1.30.0]: https://github.com/chuong1224/harness-kb/releases/tag/v1.30.0

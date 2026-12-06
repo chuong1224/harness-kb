@@ -248,12 +248,34 @@ def main() -> int:
         report("22b. release without --stream frees the claim the session's hook wrote",
                code == 0 and code2 == 0, out + out2)
 
+        # When $KB_CLAIM_STREAM is set, the hook must claim under that name (full, not cut
+        # to 12) like the CLI does. Before 1.30.3 the hook used only session_id[:12], so a
+        # `release` under the variable said "was not held" and the claim stayed.
+        name = "custom-stream-name"
+        env = {"KB_CLAIM_STREAM": name}
+        reset()
+        code0, out0 = hook("Edit", shared, "H-session-longer-than-12", env_extra=env)
+        code, out = run(["release", "ops/runbook.md", "--vault", str(vault)], env_extra=env)
+        code2, out2 = run(["check", "ops/runbook.md", "--stream", "B", "--vault", str(vault)])
+        report("22c. hook claims under $KB_CLAIM_STREAM; release with the same variable frees it",
+               code0 == 0 and code == 0 and code2 == 0, out0 + out + out2)
+
         reset()
         hook("Edit", shared, "E-session")
         code, out = run(["end"], stdin=json.dumps({"session_id": "E-session", "cwd": str(vault),
                                                    "hook_event_name": "SessionEnd"}))
         report("23. SessionEnd releases everything the session held",
                code == 0 and not rec_of("E-session").is_file(), out)
+
+        # SessionEnd must release under the same name the hook claimed with.
+        reset()
+        hook("Edit", shared, "F-session", env_extra={"KB_CLAIM_STREAM": "end-stream"})
+        code, out = run(["end"], stdin=json.dumps({"session_id": "F-session", "cwd": str(vault),
+                                                   "hook_event_name": "SessionEnd"}),
+                        env_extra={"KB_CLAIM_STREAM": "end-stream"})
+        code2, out2 = run(["check", "ops/runbook.md", "--stream", "B", "--vault", str(vault)])
+        report("23b. SessionEnd releases claims made under $KB_CLAIM_STREAM",
+               code == 0 and code2 == 0, out + out2)
 
         reset()
         run(["take", "notes.md", "--stream", "OLD", "--vault", str(vault)])
