@@ -661,6 +661,65 @@ cleanup fails, not by what happens when it succeeds.** The auto-fixer in H2 earn
 its refusals; a destructive test earns its keep through its restore path. Both are only as good as
 the path nobody watches.
 
+### A gate can tell you a test ran — not that it would catch anything
+
+The tooling gate above measures whether a suite runs, whether it says something, and whether it
+shrank. It cannot measure whether a test would ever fail. A test that compares a value with itself,
+or takes its expected value from the very function under test, prints the same pass line as a real
+one. It makes coverage look thicker while protecting nothing — and because the gate freezes the
+assertion count, removing it later costs a deliberate acceptance step. Low-value tests are not free:
+they are paid for twice.
+
+So the check moves to the moment of writing. Before adding or changing a test, answer four
+questions; a missing answer means the test is not written yet:
+
+1. **What does it protect?** An observable behaviour, an invariant, or an independent contract.
+2. **Which break turns it red?** A specific regression that could plausibly happen.
+3. **Why does the existing suite not catch that already?** Each contract has one primary test at
+   its strongest boundary. Another layer earns a test only for a risk the primary one cannot reach.
+4. **Does it need a test-only seam?** An export, flag or injected parameter that no production
+   caller uses. If so, move the test to the real boundary instead of opening the seam.
+
+A regression test for a bug has one more duty: show it **red on the old code for the stated reason,
+and green on the fix**. A regression test that has never been red proves the mock, not the fix. Two
+cases from the source project show why the red half matters:
+
+- A claim checker reported a negated claim ("this word must be gone") as satisfied while the word
+  was still in the document. The new test was run against the pre-fix version of the script, taken
+  from history, and failed there with exactly that message. One more assertion guards the opposite
+  mistake: an over-correction that strips the negation marker from every keyword passes the first
+  assertion, so only a separate case turns it red.
+- A direct date-parsing case in this repo's `test_routine_guard.py` looked useful. Breaking the date
+  pattern three different ways showed that three end-to-end cases already failed every time; the
+  direct case only added a fourth red label for the same break. It was removed.
+
+Then check the test against the usual shapes of a test that protects nothing:
+
+- a pass printed without comparing anything, or a value compared with itself;
+- a list, table or count copied by hand from the source it is meant to check;
+- a grep for a literal string in the source code;
+- the same contract called again in several tests;
+- shared helper logic re-implemented inside each suite instead of called;
+- a test whose only job is to keep a test-only export or wrapper alive;
+- an expected value produced by the function under test;
+- a mock that sets up the very behaviour being asserted;
+- a negative control that passes for an unrelated reason (blocked by another guard);
+- a name or fixture that promises more than the input actually exercised.
+
+Some tests look like implementation details and still earn their place: exit codes of a gate, the
+shape of a file other tools read, safe-deletion guards, platform quirks (line endings, path length
+limits, console encodings), and any regression case a past fix points to by name. Prove a test is
+worthless before removing it, and keep the proof: its location, what it would catch, who else calls
+the code it covers, the stronger evidence that remains, its history, what production code can go
+with it, and the command that shows nothing was lost. When a kept test fails on a clean baseline,
+rule out a broken measurement first — a missing library, a locked file, an over-long path, a
+different interpreter — before treating it as a product bug.
+
+**Limit.** In this repo the four questions are a written method, nothing more: no script reads the
+answers. The source project enforces them through an agent skill that must be loaded before any test
+is written or changed, and records the answers with the change. Copy the method without that hook
+and it is only as strong as the habit of the person writing the test.
+
 ### Measure the curve, not the snapshot
 
 A knowledge base that an agent maintains does not fail abruptly. It degrades: notes accumulate,
