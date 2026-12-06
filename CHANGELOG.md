@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.30.4] - 2026-12-06
+
+### Fixed
+- **The blueprint's lock section now states when the hook fails open.** Since 1.30.3 a
+  session with `$KB_CLAIM_STREAM` set is identified even without a session id, so
+  "missing session id → allow" was no longer true. The fail-open case is now "no stream id"
+  (neither a session id nor `$KB_CLAIM_STREAM`), in the bullet list and in the sequence
+  diagram note. Documentation only; no code change.
+
 ## [1.30.3] - 2026-12-06
 
 ### Fixed
@@ -1501,6 +1510,7 @@ caught it.
   routine template, and a runnable demo vault.
 - MIT license.
 
+[1.30.4]: https://github.com/chuong1224/harness-kb/releases/tag/v1.30.4
 [1.30.3]: https://github.com/chuong1224/harness-kb/releases/tag/v1.30.3
 [1.30.2]: https://github.com/chuong1224/harness-kb/releases/tag/v1.30.2
 [1.30.1]: https://github.com/chuong1224/harness-kb/releases/tag/v1.30.1

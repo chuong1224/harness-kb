@@ -1561,7 +1561,7 @@ block the write) + `examples/scripts/test_claim.py` (break-the-lock tests) + the
 - **Silent when you work alone, loud only on a real collision.** A free file is claimed with no
   output; the lock is invisible until it saves you. Claims lapse on their own (untouched file, or a
   stream gone silent), so nothing has to be cleaned up by hand.
-- **It fails open.** Malformed payload, missing session id, no vault found → allow the write. A
+- **It fails open.** Malformed payload, no stream id (no session id and no `$KB_CLAIM_STREAM`), no vault found → allow the write. A
   lock that can freeze an agent session will be disabled by the first person it inconveniences, and
   then you have no lock at all.
 
@@ -1584,7 +1584,7 @@ sequenceDiagram
     H-->>B: exit 2 — write BLOCKED<br/>(who holds it, since when, 3 ways out)
 
     Note over S: Claims lapse on their own:<br/>file untouched · stream gone quiet · session end
-    Note over H,B: Ambiguous input (no session id, no vault) → allow.<br/>A lock that can freeze a session gets disabled, and<br/>then you have no lock at all.
+    Note over H,B: Ambiguous input (no stream id, no vault) → allow.<br/>A lock that can freeze a session gets disabled, and<br/>then you have no lock at all.
 ```
 
 Two limits worth stating out loud, because a lock people over-trust is worse than none: across
