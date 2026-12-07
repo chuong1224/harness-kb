@@ -357,10 +357,17 @@ def stale(vault: Path, path: Path):
 
 # ------------------------------------------- broken code vs. broken measurement
 
-# Import name != pip name for a handful of packages; this is the one thing that cannot be
-# derived, so it is written down. Anything absent here installs under its own name.
+# Import name -> PyPI package, written down because it cannot be derived. A module that is
+# NOT in this table is never turned into `pip install <module>`: guessing "package name ==
+# module name" would invite installing whatever stranger happens to own that name on PyPI
+# (an internal helper of yours, another app's module, a typo), and the right package for
+# `pptx` is `python-pptx`, not `pptx`. Unknown names are listed for a human to check instead.
+# When your tooling starts importing a new library, add one line here.
 PIP_NAMES = {"yaml": "PyYAML", "PIL": "pillow", "docx": "python-docx",
-             "win32com": "pywin32", "pythoncom": "pywin32", "fitz": "PyMuPDF"}
+             "win32com": "pywin32", "pythoncom": "pywin32", "win32api": "pywin32",
+             "win32con": "pywin32", "win32process": "pywin32", "fitz": "PyMuPDF",
+             "pptx": "python-pptx", "websocket": "websocket-client",
+             "openpyxl": "openpyxl", "comtypes": "comtypes", "pypdf": "pypdf"}
 MISSING_RE = re.compile(r"No module named '([\w.]+)'")
 
 # The declaration protocol: a suite prints `[SKIP] <reason>` for EVERY item it could not
@@ -694,10 +701,23 @@ def coverage_delta(old: dict, new: dict, on_disk) -> tuple:
     return dropped, vanished
 
 
-def install_command(mods) -> str:
-    """Patch the interpreter that is ACTUALLY running the tests - not some other python."""
-    pkgs = sorted({PIP_NAMES.get(m, m) for m in mods if m})
-    return '"%s" -m pip install %s' % (sys.executable, " ".join(pkgs))
+def install_command(mods, indent: str = "   ") -> str:
+    """Patch the interpreter that is ACTUALLY running the tests - not some other python.
+
+    Only packages known in PIP_NAMES go into the pip line. Any other name gets its own line
+    asking for a manual check; `indent` prefixes that second line because callers indent
+    only the first."""
+    mods = {m for m in mods if m}
+    pkgs = sorted({PIP_NAMES[m] for m in mods if m in PIP_NAMES})
+    unknown = sorted(m for m in mods if m not in PIP_NAMES)
+    lines = []
+    if pkgs:
+        lines.append('"%s" -m pip install %s' % (sys.executable, " ".join(pkgs)))
+    if unknown:
+        lines.append("Not a known PyPI package (internal module, another app's, or a broken"
+                     " import) - do NOT pip install it by name, check by hand: %s"
+                     % ", ".join(unknown))
+    return ("\n" + indent).join(lines)
 
 
 # ---------------------------------------------------------------------------- lock

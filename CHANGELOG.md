@@ -4,6 +4,20 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.31.1] - 2026-12-07
+
+### Fixed
+- **The tooling selfcheck no longer suggests `pip install <unknown module>`.** When a suite
+  failed for want of a library, the repair hint built its pip line by assuming "package name
+  == module name" for anything missing from `PIP_NAMES`. That invites installing whatever
+  stranger owns the name on PyPI: an internal helper of yours, another app's module, or a
+  typo. `install_command()` now puts only known packages on the pip line and lists every other
+  name on its own line for a manual check. `PIP_NAMES` also gains the real package names for
+  `win32api`, `win32con`, `win32process` (all `pywin32`), `pptx` (`python-pptx`), `websocket`
+  (`websocket-client`), `openpyxl`, `comtypes` and `pypdf`. `test_tooling_selfcheck.py`:
+  case 39 now requires that the unknown toy module is never offered to pip, and new case 56
+  checks the package mapping; both fail on 1.31.0.
+
 ## [1.31.0] - 2026-12-06
 
 ### Added
@@ -1533,6 +1547,7 @@ caught it.
   routine template, and a runnable demo vault.
 - MIT license.
 
+[1.31.1]: https://github.com/chuong1224/harness-kb/releases/tag/v1.31.1
 [1.31.0]: https://github.com/chuong1224/harness-kb/releases/tag/v1.31.0
 [1.30.5]: https://github.com/chuong1224/harness-kb/releases/tag/v1.30.5
 [1.30.4]: https://github.com/chuong1224/harness-kb/releases/tag/v1.30.4

@@ -599,8 +599,11 @@ def main() -> int:
                code == 1 and "MISSING-LIB" in out and "could not be measured" in out, out)
         report("38. it blocks exactly as hard as red - a label is not an escape hatch",
                code == 1 and not state.is_file(), out)
-        report("39. the repair patches the interpreter that ran the tests, not the code",
-               "-m pip install" in out and "Do NOT edit the code" in out, out)
+        report("39. the repair names the interpreter that ran the tests, never `pip install <unknown module>`",
+               sys.executable in out and "Do NOT edit the code" in out
+               and "pip install definitely_not_installed_xyz" not in out
+               and "do NOT pip install it by name" in out
+               and "definitely_not_installed_xyz" in out, out)
 
         att().joinpath("test_nolib.py").unlink()
         write_test("test_nolib_skip.py", TEST_NOLIB_SKIP)
@@ -748,6 +751,16 @@ def main() -> int:
             should_run, reason = False, "runtime fingerprint missing"
         report("55. an explicitly shared state still reruns when the interpreter changes",
                has_runtime_mark and should_run and "interpreter" in reason.lower(), reason)
+
+        # An unknown module never becomes `pip install <module>`; known modules map to their
+        # real package name (pptx -> python-pptx), and the Win32 imports collapse to one pywin32.
+        cmd = gate_runtime.install_command(["pptx", "websocket", "win32api", "win32con",
+                                            "pythoncom", "my_helper", "agent"])
+        pip_line = cmd.splitlines()[0].rsplit(" install ", 1)[-1].split()
+        report("56. install hint: real package names only, unknown modules listed for a manual check",
+               sorted(pip_line) == ["python-pptx", "pywin32", "websocket-client"]
+               and "my_helper" not in cmd.splitlines()[0] and "agent" not in cmd.splitlines()[0]
+               and "check by hand: agent, my_helper" in cmd, cmd)
     finally:
         wipe(tmp)
         vault = None
