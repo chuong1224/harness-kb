@@ -961,6 +961,61 @@ footprint and moves the denominator. The durable form is the counterfactual: run
 with the sieve on and off against the *same* tree. On a later tree that reads 352 against 338 — a
 different pair of totals, the same difference of 14.
 
+### A routine that writes a file must commit it
+
+The previous section treats routine output as a hazard to attribution. It was also a hazard in a
+plainer sense: nobody was committing it. Every scheduled routine here wrote its note and stopped.
+The output reached version control only when a human session happened to commit alongside it, and
+that happened in batches — the last one swept up two days of routine output in a single commit —
+and then not again. Measured when it was noticed: the fixer's handling log held six daily entries,
+814 lines, that existed only on disk; the audit report, the retrieval-health report and the routine
+performance log had not been committed since that batch two weeks earlier; the weekly inspector's
+register and minutes for one round had waited a week. A synchronized folder is not a history. A
+sync conflict or an overwrite in that window erases the record, and nothing turns red, because every
+gate measures the files as they are, not whether they were ever recorded.
+
+The repair is the smallest one that holds: each routine commits the one file it wrote, by path.
+
+```bash
+git status --porcelain -- <note>      # empty: nothing to commit, say so and stop
+git add -- <note>
+git commit -m "routine <name>: <what> <date>" -- <note>
+```
+
+Three details carry the weight.
+
+- **The path after `--` on the commit, not only on the add.** Given a path, `git commit` records
+  only that path. A routine that fires while a human session has half a change staged therefore
+  does not carry that change off under the routine's name — the attribution failure of the
+  previous section, caused from the other side.
+- **The empty check before committing.** A report that comes out byte-identical makes `git commit`
+  exit non-zero with "nothing to commit", and a routine told to report failures would report one
+  that is not.
+- **A failure is reported, never worked around.** No retry, no `--no-verify`, no reset: the last
+  lines of stderr go into the routine's final message, the note stays on disk, and a supervised
+  session commits it. A routine that bypasses the commit gates to get its file in has traded a
+  missing commit for an unchecked one.
+
+If your commit messages carry a task label, add the routine's output to the declared list of
+routine-written files in the same change. Otherwise every morning's commit hands that file to the
+task named in the label, and the inspector pairs the task with everything else that touches it.
+
+Two alternatives were rejected. A single routine that commits everyone's output would have to know
+which uncommitted file belongs to which writer — exactly the knowledge nobody has, which is why the
+attribution sieves exist. And where the writer is a tool rather than a prompt, the commit belongs in
+the tool: the inspector now commits its own register and minutes in code (`git commit --only` on
+those two paths), and a failed commit is a warning, not a failed inspection. Only when editing the
+tool would drag a release of some other component behind it is the prompt the cheaper home for the
+same three lines. What matters is that the writer commits, not where the line sits.
+
+The evidence is stated with its gap. The fixer got the step first and then committed its log on
+eight mornings out of eight, through the repository's real commit hooks. The same step went into
+the audit, performance-log and retrieval-health routines a week later; when this was written their
+first real run had not happened yet, so the closing note names that morning instead of claiming
+it. Two outputs still sit outside version control — a regenerated catalog, and a session ledger
+written by an operating-system task rather than a prompt — and they are tracked as open work, not
+counted as covered.
+
 ### The unit of a comparison decides what it can mean
 
 Three sieves later, the collision detector was still noisy, and the remaining noise was not a

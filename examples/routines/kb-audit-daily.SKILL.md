@@ -1,6 +1,6 @@
 ---
 name: kb-audit-daily
-description: Daily read-only audit of the knowledge base. Runs the integrity gate against the single source of truth, reports violations and rule conflicts to a report note, and NEVER fixes content rules on its own. Template for a scheduled maintenance agent.
+description: Daily read-only audit of the knowledge base. Runs the integrity gate against the single source of truth, reports violations and rule conflicts to a report note, commits that one note, and NEVER fixes content rules on its own. Template for a scheduled maintenance agent.
 schedule: "0 8 * * *"
 ---
 
@@ -74,6 +74,32 @@ prevents.
    - Rule conflicts / stale rules
    - An execution note summarising what was checked
 
+7. **Commit the report note, and only the report note** — right after writing it, before the final
+   message. Without this step the report reaches version control only when some human session
+   happens to sweep it in; ours sat outside Git for two weeks that way (blueprint §5, "A routine
+   that writes a file must commit it").
+
+   ```bash
+   git -C "<VAULT_PATH>" status --porcelain -- "<REPORT_PATH>"
+   ```
+
+   Empty output → nothing changed; write `commit unchanged` in the final message and skip the rest
+   of this step. Otherwise:
+
+   ```bash
+   git -C "<VAULT_PATH>" add -- "<REPORT_PATH>"
+   git -C "<VAULT_PATH>" commit -m "routine kb-audit-daily: audit report <YYYY-MM-DD>" -- "<REPORT_PATH>"
+   ```
+
+   - The `--` and the path at the end of `commit` make Git commit this one file even when another
+     stream has other files staged. Never `git add -A`.
+   - Let the commit hooks run, with a long timeout. On a non-zero exit: **do not retry**, no
+     `--no-verify`, no `git reset`; copy the last three lines of stderr into the final message and
+     leave the note on disk for a supervised session.
+   - If a later stage of your own chain is allowed to annotate this report after you committed it,
+     those edits stay uncommitted until tomorrow's run overwrites and commits the note. That is
+     expected, not a fault — do not add a second commit for them.
+
 ## Boundaries (the safety line)
 
 - **Do NOT fix real content on your own.** This routine is deliberately **read-only**. A daily
@@ -83,10 +109,12 @@ prevents.
   survive. To change the format, change this prompt.
 - If the gate errors (bad path, missing dependency), report the error and the exact command you
   ran. Do not improvise fixes to the vault.
+- Committing the report note (step 7) is the one Git write this routine makes. It records your own
+  output; it does not change content, so it does not breach read-only. Commit nothing else.
 
 ## Report (final message)
 
-One line: `Audit: <N> violations / <M> suggestions / <K> conflicts - <time>`.
+One line: `Audit: <N> violations / <M> suggestions / <K> conflicts / commit <hash|unchanged|failed> - <time>`.
 
 ---
 

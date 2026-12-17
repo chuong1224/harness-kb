@@ -1,6 +1,6 @@
 ---
 name: kb-autofix-daily
-description: Runs shortly after the daily audit. Executes the auto-fixer for the one safe class of drift (marked count claims), then writes an entry to the handling log. Everything else in the audit report stays for a human. Template for the correction stage of the loop.
+description: Runs shortly after the daily audit. Executes the auto-fixer for the one safe class of drift (marked count claims), then writes an entry to the handling log and commits that one file. Everything else in the audit report stays for a human. Template for the correction stage of the loop.
 schedule: "20 8 * * *"
 ---
 
@@ -32,6 +32,9 @@ that is allowed to be shared text: everything under it is this routine's own job
   (catalog regeneration, backups, rules rescan), and do not "help" the fixer along.
 - Never widen the fixable class with a flag. If something should be auto-fixed and is not, that is
   a change to propose to a human, with a test, not a decision to make at 8 a.m.
+- The **only** Git write you may make is step 3b: committing the handling log, alone. No
+  `git add -A`, no `git add .`, no other file (not the audit report, not the files the fixer
+  changed), no push, no amend, no `--no-verify`.
 
 ## What to do
 
@@ -93,8 +96,29 @@ that is allowed to be shared text: everything under it is this routine's own job
    - how yesterday's expectations turned out — was each item actually gone, or did it come back?
    - expectations for tomorrow, so the next run has something to check itself against
 
+3b. **Commit the handling log, and only the handling log.** A log that exists only on disk is one
+   sync conflict or one bad delete away from losing every day since the last human commit. Ours
+   piled up six daily entries, 814 lines, before anyone noticed; blueprint §5 ("A routine
+   that writes a file must commit it") has the measurements. Run this step only when step 3
+   actually wrote to the log — standing down at step 0 or step 2 skips it.
+
+   ```bash
+   git -C "<VAULT_PATH>" add -- "<HANDLING_LOG_PATH>"
+   git -C "<VAULT_PATH>" commit -m "routine kb-autofix-daily: handling log <YYYY-MM-DD>" -- "<HANDLING_LOG_PATH>"
+   ```
+
+   - The `--` and the path at the end of `commit` are required: they make Git commit this one file
+     even when another stream has other files staged.
+   - Let the repository's commit hooks run, and give the call a long timeout — a pre-commit gate on
+     a large vault can take minutes.
+   - Exit `0` → put the short hash (`git log -1 --format=%h`) in the final message.
+   - Anything else → **do not retry**, do not touch the hooks, no `--no-verify`, no `git reset`.
+     Copy the last three lines of stderr into the final message. The log is still safe on disk; a
+     supervised session commits it later.
+   - Do not write the hash into the log itself: that edit would be a new uncommitted change.
+
 4. Final message, one line:
-   `Auto-fix: <N> fixed / <M> left for a human / gate <green|red> - <time>`.
+   `Auto-fix: <N> fixed / <M> left for a human / gate <green|red> / commit <hash|failed> - <time>`.
    Lead with `INCIDENT - rolled back` when the exit code was `1`.
 
 ## Rules that keep the log trustworthy

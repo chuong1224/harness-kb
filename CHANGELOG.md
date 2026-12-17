@@ -4,6 +4,30 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.32.0] - 2026-12-17
+
+### Added
+- **The two routine templates now commit the one note they write.** `kb-audit-daily` gains step 7
+  (commit the audit report) and `kb-autofix-daily` gains step 3b (commit the handling log). Each
+  commits by path — `git commit -- <note>` — so a file another stream has staged is never carried
+  off under the routine's name; the audit step checks `git status --porcelain` first, because an
+  unchanged report would make `git commit` exit 1 with "nothing to commit". A failed commit is
+  reported in the final message and never retried, forced with `--no-verify` or undone with
+  `git reset`. Both final-message formats gain a `commit` field, and both write boundaries now
+  name this commit as the routine's only Git write.
+- **A blueprint section, "A routine that writes a file must commit it".** Routine output used to
+  reach version control only when a human session committed alongside it; measured when noticed,
+  one log held six uncommitted daily entries (814 lines) and three reports had gone two weeks. The
+  section gives the three-line pattern and why each detail is there, the reason a routine's output
+  must join the declared list of routine-written files when commit messages carry a task label,
+  why one routine that commits for everyone was rejected, why a tool commits its own output in
+  code, and the evidence with its gap: eight commits in eight mornings for the first routine, and
+  no real run yet for the three that got the step a week later.
+
+### Changed
+- Copies of the routine templates you deployed before this release do not change by themselves.
+  Add the commit step to each deployed prompt by hand; the templates are not managed components.
+
 ## [1.31.1] - 2026-12-07
 
 ### Fixed
@@ -1547,6 +1571,7 @@ caught it.
   routine template, and a runnable demo vault.
 - MIT license.
 
+[1.32.0]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.0
 [1.31.1]: https://github.com/chuong1224/harness-kb/releases/tag/v1.31.1
 [1.31.0]: https://github.com/chuong1224/harness-kb/releases/tag/v1.31.0
 [1.30.5]: https://github.com/chuong1224/harness-kb/releases/tag/v1.30.5
