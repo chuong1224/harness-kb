@@ -1012,9 +1012,31 @@ The evidence is stated with its gap. The fixer got the step first and then commi
 eight mornings out of eight, through the repository's real commit hooks. The same step went into
 the audit, performance-log and retrieval-health routines a week later; when this was written their
 first real run had not happened yet, so the closing note names that morning instead of claiming
-it. Two outputs still sit outside version control — a regenerated catalog, and a session ledger
-written by an operating-system task rather than a prompt — and they are tracked as open work, not
-counted as covered.
+it.
+
+The last two outputs taught the limit of the pattern. The first was a session ledger written by an
+operating-system task, not a prompt. It got the same three lines inside the tool, at most once a
+day — each commit here re-exports a large history bundle, and the task runs every two hours — and a
+failed commit only writes a log line: it never changes the exit code of the job that actually saves
+the sessions. Its success mark counts only commits that landed, so a failed run is retried by the
+next one without any retry logic.
+
+The second was the retrieval catalog, and there the pattern could not work. The catalog is built
+from the notes on disk, and an earlier guard refuses any commit that carries it while some note is
+still uncommitted — otherwise the repository would record a catalog describing notes it does not
+contain. In a vault where several agents leave work in progress, that condition held almost every
+day: the catalog had not been committed for two weeks. Committing it from the routine would have
+been blocked by a correct gate. The fix was to ask what its history was for. A derived file that can
+be rebuilt from the notes of any commit carries nothing worth keeping, so it left version control;
+the synchronized folder still carries it between machines. The guard needed one change, and it is
+a narrowing, not a loosening: removing a derived file from the index records no content, so it
+cannot run ahead of its sources, and is now allowed; changing its content is still refused.
+
+Removing it exposed a trap worth knowing. `git rm --cached <file>` followed by
+`git commit -- <file>` does not commit the removal: a path on the commit line takes the file's
+content from the working tree, and the file is still there. The guard refused that commit, rightly —
+it saw the catalog's new content. The removal has to be committed from the index, with nothing else
+staged.
 
 ### The unit of a comparison decides what it can mean
 
