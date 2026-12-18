@@ -4,6 +4,17 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.32.2] - 2026-12-18
+
+### Changed
+- **The blueprint section "A routine that writes a file must commit it" now covers shared files.**
+  The inspector files new tasks after it closes a round, and those edits land in files other
+  sessions also edit: the task registry, the rendered work map and the source note. The section
+  adds the rule for that case: commit only what can be proven to be the writer's own change. Each
+  file is compared with `HEAD` after the writer's own additions are removed. If any file holds
+  another change, nothing is committed and the routine reports it. A partial commit would leave a
+  note anchor without its task in the registry.
+
 ## [1.32.1] - 2026-12-17
 
 ### Changed
@@ -1584,6 +1595,7 @@ caught it.
   routine template, and a runnable demo vault.
 - MIT license.
 
+[1.32.2]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.2
 [1.32.1]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.1
 [1.32.0]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.0
 [1.31.1]: https://github.com/chuong1224/harness-kb/releases/tag/v1.31.1

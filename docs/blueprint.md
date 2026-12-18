@@ -1008,6 +1008,19 @@ those two paths), and a failed commit is a warning, not a failed inspection. Onl
 tool would drag a release of some other component behind it is the prompt the cheaper home for the
 same three lines. What matters is that the writer commits, not where the line sits.
 
+A writer that also touches a shared file needs one more rule: commit only the change it can prove
+is its own. The inspector files new tasks after it closes a round, and that means editing the task
+registry, the rendered work map and the note where the problem was found — files other sessions
+edit too. Committing those whole files whenever they differ from `HEAD` would hand another
+session's half-finished edit to the inspector. So the commit command checks each file against
+`HEAD` first: the registry must equal `HEAD` once the new tasks are removed, the source note must
+equal `HEAD` once the new anchors are removed, and the work map must equal `HEAD` outside its
+generated block. If one check fails, nothing is committed — not even the files that passed — and
+the routine reports the failure instead of committing by hand. A partial commit would record a note
+anchor whose task is not in the registry. The step is still a prompt line that calls the command,
+so a routine that skips it leaves the files on disk as before; the check only makes the commit
+safe when it does run.
+
 The evidence is stated with its gap. The fixer got the step first and then committed its log on
 eight mornings out of eight, through the repository's real commit hooks. The same step went into
 the audit, performance-log and retrieval-health routines a week later; when this was written their
