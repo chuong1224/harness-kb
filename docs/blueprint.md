@@ -1373,7 +1373,7 @@ not by anxiety:
 | | Blocks | Warns only |
 |---|---|---|
 | Before editing | the remote branch is provably ahead of the local one, or the two have diverged | no remote ref recorded yet, the last fetch is older than a threshold, a rebase or merge is in progress, the hook is unconfigured |
-| Before pushing | a release tag travelling alone without its branch; a tag number already on the remote; a tag pointing outside the branch being pushed; deleting a published tag; a non-fast-forward or deletion of the main branch | the working tree's declared version disagrees with the tag being pushed |
+| Before pushing | a release tag travelling alone without its branch; a tag number already on the remote; a tag pointing outside the branch being pushed; deleting a published tag; a non-fast-forward or deletion of the main branch; a remote branch sitting at a commit this machine does not have | the working tree's declared version disagrees with the tag being pushed |
 
 The commit-time gate deliberately performs **no network call**. A commit must stay fast and must
 work offline, so it reads the remote-tracking ref that a session-start command refreshes. The cost is
@@ -1385,6 +1385,20 @@ Git hands a `pre-push` hook the full list of refs in the push together with the 
 **just advertised** for each one. That is fresher than any cached ref on disk, and it answers the
 three questions that matter — does this tag already exist upstream, is the branch travelling with
 it, is this a fast-forward — from data already in hand.
+
+The third question hid a hole for four months. When the advertised commit does not exist locally,
+there is nothing to compare, and the first version filed that under "no evidence, so warn and let it
+through". That was the wrong reading. A commit this machine has never seen cannot be an ancestor of
+the one being pushed, so the missing object **is** the evidence. Reproduced on throwaway
+repositories: the other machine pushes, this one does not fetch, and `git push --force` passed the
+fence and erased the other machine's commit. The fence now blocks and prints the pull command. A
+plain push in the same state would have been refused by Git anyway, so nothing legitimate is lost.
+
+The test suite had been green the whole time, and the reason generalizes. Two of its "the fence
+blocks this" cases ran against a remote that refuses the same push by itself, so they stayed green
+even with the fence switched off. A test of a guard has to remove every other thing that would say
+no: make the fixture remote permissive, push with `--force`, then confirm that disabling the guard
+turns the test red.
 
 One negative result is worth publishing, because it saves the next person the same afternoon. The
 obvious instinct is to enforce this on the server, where nothing local can be bypassed. It cannot be

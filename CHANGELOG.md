@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.32.4] - 2026-12-19
+
+### Fixed
+- **The blueprint's push-time fence now blocks when the remote branch is at a commit this machine
+  does not have.** The documented design treated a missing object as "no evidence" and only warned,
+  so `git push --force` without a fetch could erase the other machine's commit. The section explains
+  why the missing object is itself the evidence, and adds a rule for testing guards: remove every
+  other mechanism that would refuse the same action, or the test stays green with the guard off.
+
 ## [1.32.3] - 2026-12-19
 
 ### Fixed
@@ -1604,6 +1613,7 @@ caught it.
   routine template, and a runnable demo vault.
 - MIT license.
 
+[1.32.4]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.4
 [1.32.3]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.3
 [1.32.2]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.2
 [1.32.1]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.1
