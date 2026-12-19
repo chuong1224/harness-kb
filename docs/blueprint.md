@@ -1034,6 +1034,15 @@ failed commit only writes a log line: it never changes the exit code of the job 
 the sessions. Its success mark counts only commits that landed, so a failed run is retried by the
 next one without any retry logic.
 
+That last sentence was wrong for two days. The tool staged the ledger before committing it, and when
+the commit was refused the file stayed in the index. On the machine that was behind, the hook
+refused the commit because the other machine was ahead, and the start-of-session sync refused to
+run because the index held a staged file. Each guard was right on its own; together they locked the
+machine out of catching up, and the job failed four runs in a row. A writer that commits its own
+file must also take that file back out of the index when the commit fails, by path, so another
+session's staged work is left alone. The test now checks the index after a refused commit, not only
+the exit code and the log line.
+
 The second was the retrieval catalog, and there the pattern could not work. The catalog is built
 from the notes on disk, and an earlier guard refuses any commit that carries it while some note is
 still uncommitted — otherwise the repository would record a catalog describing notes it does not

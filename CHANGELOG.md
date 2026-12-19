@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.32.3] - 2026-12-19
+
+### Fixed
+- **The blueprint section "A routine that writes a file must commit it" now covers the failed
+  commit.** The session ledger stayed staged when its commit was refused, and the sync gate refuses
+  to run over a staged file, so a machine that was behind could not catch up and every retry failed.
+  The section adds the rule: when the commit fails, unstage that one path and leave other staged
+  files alone.
+
 ## [1.32.2] - 2026-12-18
 
 ### Changed
@@ -1595,6 +1604,7 @@ caught it.
   routine template, and a runnable demo vault.
 - MIT license.
 
+[1.32.3]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.3
 [1.32.2]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.2
 [1.32.1]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.1
 [1.32.0]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.0
