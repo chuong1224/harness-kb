@@ -77,6 +77,7 @@ actuator.
 | **Content integrity (audit)** | daily audit finds violations | Often intentionally read-only | **Half-open** |
 | **Retrieval optimization** | metrics: re-reads, long chains, hot/cold notes | Nothing restructures automatically | **Open** |
 | **Cost / performance** | per-run token/cost/time logs | Observe only | **Open** |
+| **Base model quality** | a frozen question set, scored by script every week | Alarm only; a person decides | **Open** |
 
 If most of your top-level loops sense-and-report, you have a cockpit. That is the line between
 "a very rich instrumentation rig" and "a harness in the full sense."
@@ -762,6 +763,47 @@ is the reason the headline column here is cost rather than correctness: organise
 halve retrieval cost on large material, while answer quality barely moves — *"quality benchmarks
 remain largely blind to shape."* A metric blind to the thing you are trying to protect makes a poor
 alarm, however reassuring it looks.
+
+### The model underneath is a moving part too
+
+Every loop above assumes the model that runs it stays the same. It is the one component you do not
+version. A provider can change what answers behind the same name, and the first symptom is a vague
+feeling that the agent got worse.
+
+Session transcripts answer half of that. Counted per week, they show whether the model that replied
+is the model that was requested, how long answers are, and how fast the model thinks. Ours showed no
+substituted reply, stable lengths, and a thinking speed that rose about 60% over the autumn with no
+announcement. None of that says whether the answers are still *right*. That needs a canary: a frozen
+set of questions with one checkable answer each, asked at a fixed model and effort, scored by a
+script, one row per week.
+
+What we learned building it on 22 and 23 December 2026:
+
+- **Ask outside your own harness.** Each question is a separate call with no tools, no project
+  instructions and an empty directory. Real sessions carry a context that changes daily, so two
+  weeks of them are not comparable.
+- **Hash the ruler into every point.** The question file and the system prompt are hashed, and
+  points with different hashes are never compared. Editing one word starts a new series.
+- **An infrastructure failure is not a wrong answer.** An expired login or a rate limit must never
+  lower the score. Lose more than a tenth of the calls and the whole run is discarded.
+- **Calibrate, then admit what you got.** The plan was a set the model passes 60 to 80% of the time.
+  Six trial rounds scored 100, 93, 93, 99, 100 and 91%, and harder questions mostly cost more
+  tokens. The set went live near its ceiling: 39 of 40 on the first run.
+- **State the power, not just the threshold.** Simulated, a comparison catches a true 15-point drop
+  about 76 to 87% of the time, a 10-point drop about 40 to 47%, and almost never a 5-point one. This
+  is an alarm for a large regression. A quiet week does not prove that nothing changed.
+- **Calibration spends the same quota you work with.** Our trials ran the account into its usage
+  limit, and the tool then threw away 85 completed answers because 15 calls had failed. Write each trial
+  answer to disk as it arrives, and stop at the first rate-limit reply.
+- **Expect the sensor to fail silently.** The scheduled run depends on a separate command-line login
+  that can expire. A daily job that already runs prints a reminder when the newest point is more
+  than ten days old.
+
+The baseline starts on the day you build it. A canary cannot tell you whether the model had already
+declined before then, which is the best argument for building it before you need it.
+
+As of 23 December 2026 the series has one point, and six are needed before the tool draws any
+conclusion.
 
 ### A tool that cannot know a value yet must say so, not guess
 

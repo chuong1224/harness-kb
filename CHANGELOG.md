@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.32.5] - 2026-12-23
+
+### Changed
+- **The blueprint now treats the base model as a loop of its own.** New section "The model
+  underneath is a moving part too": weekly transcript counts show substituted models, answer length
+  and thinking speed, but not correctness, so a frozen question set scored by script covers that
+  part. The section reports the calibration as it went, including the target difficulty that was not
+  reached, the simulated detection power, and the usage limit the trials ran into. The loop table in
+  section 4 gains the matching row, marked open.
+
 ## [1.32.4] - 2026-12-19
 
 ### Fixed
@@ -1613,6 +1623,7 @@ caught it.
   routine template, and a runnable demo vault.
 - MIT license.
 
+[1.32.5]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.5
 [1.32.4]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.4
 [1.32.3]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.3
 [1.32.2]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.2
