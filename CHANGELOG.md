@@ -4,6 +4,19 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.32.9] - 2026-12-25
+
+### Fixed
+- **The audit gate no longer drops accepted debt of a gate it did not run.** A run that skipped a
+  gate, because none of its `paths` had changed, rewrote the baseline as if that gate had come back
+  clean. The accepted finding and its reason disappeared, and the next run of that gate blocked on
+  the same finding again. Now only a gate that ran can clear its own debt, including a
+  `slow: gate ...` finding about it. Debt of a gate removed from the config is still dropped.
+- **A tooling selfcheck test no longer fails because of where Python is installed.** Case 56 looked
+  for the word `agent` in the whole install command, which includes the interpreter path, so it
+  failed on a machine whose virtual environment lives under an `...-agent` folder. The package list
+  itself was always correct and is still compared exactly.
+
 ## [1.32.8] - 2026-12-25
 
 ### Added
@@ -1647,6 +1660,7 @@ caught it.
   routine template, and a runnable demo vault.
 - MIT license.
 
+[1.32.9]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.9
 [1.32.8]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.8
 [1.32.7]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.7
 [1.32.6]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.6

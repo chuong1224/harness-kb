@@ -337,6 +337,41 @@ def main() -> int:
         code, out = run(vault, state, "run", env=slow)
         check("a gate with NO slow_seconds is never flagged (the threshold is opt-in)",
               code == 0 and "slow:" not in out, "exit=%d" % code)
+
+        # A run that skipped a gate used to rewrite the baseline as if that gate had run and
+        # come back clean, so accepted debt vanished and blocked again later. Both kinds of
+        # key are covered: the gate's own finding, and `slow: gate ...` about it.
+        print("\n16. a gate that did not run keeps its accepted debt")
+        vault_d, state_d = tmp / "debt-vault", tmp / "debt-state.json"
+        build_vault(vault_d)
+        cfg = json.loads(json.dumps(CONFIG))
+        # The skipped gate's name starts with the name of the gate that does run: its debt
+        # must not be mistaken for a finding of `integrity`.
+        cfg["gates"][1].update({"slow_seconds": 1, "name": "integrity/suite"})
+        (vault_d / "gates.json").write_text(json.dumps(cfg, indent=1), encoding="utf-8")
+        note_d, code_d = vault_d / "notes" / "a.md", vault_d / "code" / "app.py"
+        slow_suite = {"STUB_SLEEP_SUITE": "1.5"}
+        debt = dict(slow_suite, STUB_SUITE="test_old_debt")
+        # The first slow run has to pass: a blocked run writes no baseline, so no slow flag.
+        run(vault_d, state_d, "run", env=slow_suite)
+        run(vault_d, state_d, "accept", "--why", "suite debt, tracked", env=debt)
+        touch(note_d, "# only a note changed\n")
+        run(vault_d, state_d, "run")
+        code, out = run(vault_d, state_d, "status")
+        check("a note-only run keeps the suite's debt and the reason for it",
+              "integrity/suite: test_old_debt" in out
+              and "slow: gate `integrity/suite`" in out
+              and "suite debt, tracked" in out)
+        touch(code_d, "# same debt\n")
+        code, out = run(vault_d, state_d, "hook-stop", payload={"cwd": str(vault_d)}, env=debt)
+        check("the suite runs again with the same debt: not blocked", code == 0,
+              "exit=%d" % code)
+        touch(code_d, "# fixed\n")
+        run(vault_d, state_d, "run")
+        touch(code_d, "# broken again\n")
+        code, out = run(vault_d, state_d, "hook-stop", payload={"cwd": str(vault_d)}, env=debt)
+        check("once the suite ran clean the debt is gone; red again is a new finding",
+              code == 2 and "integrity/suite: test_old_debt" in out, "exit=%d" % code)
     finally:
         wipe(tmp)
 

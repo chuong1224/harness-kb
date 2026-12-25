@@ -27,8 +27,10 @@ stored baseline, and blocks only on findings that are *new*:
                                  non-empty: block, and name exactly what is new
 
 Inherited debt in the baseline never blocks, but it is printed on every run so it cannot
-rot in silence. When a genuinely unrelated finding does block you, the way out is one
-command rather than switching the gate off:
+rot in silence. Only a gate that ran can clear its own debt: a gate skipped because its
+paths did not change keeps what was accepted for it, since nothing new was measured. When
+a genuinely unrelated finding does block you, the way out is one command rather than
+switching the gate off:
 
     audit_gate.py accept --why "left by the 16:57 session, tracked as TASK-EXAMPLE"
 
@@ -461,6 +463,15 @@ def run_gates(cfg: dict, base: Path, vault: Path, changed: list, first_run: bool
 
 # --------------------------------------------------------------------- commands
 
+def gate_of(key: str, names) -> str:
+    """The gate in `names` that produced a finding key, or "" for none of them. Longest name
+    first, so a gate called `docs/links` is not mistaken for a finding of `docs`."""
+    for name in sorted(names, key=len, reverse=True):
+        if key.startswith((name + ":", name + "/", "slow: gate `%s` " % name)):
+            return name
+    return ""
+
+
 def evaluate(args, vault: Path, quiet: bool) -> dict:
     sp = state_path(vault, args.state)
     st = load_state(sp)
@@ -491,7 +502,12 @@ def evaluate(args, vault: Path, quiet: bool) -> dict:
         keys = sorted(set(keys) | set(slow_keys))
         known = set(st.get("known") or [])
         new = [k for k in keys if k not in known]
-        old = [k for k in keys if k in known]
+        # Only a gate that ran may clear its own debt. Debt of a gate no longer in the config
+        # is dropped: nothing could ever measure it again.
+        names = [g.get("name") or "?" for g in cfg.get("gates") or []]
+        not_measured = set(names) - set(timings)
+        kept_debt = {k for k in known if gate_of(k, names) in not_measured}
+        old = sorted({k for k in keys if k in known} | kept_debt)
         res.update({"new": new, "old": old, "not_run": not_run, "skipped": skipped,
                     "seconds": round(time.time() - t0, 1), "timings": timings})
         # Write the baseline only after a complete, clean run. Recording it while blocking

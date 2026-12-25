@@ -759,7 +759,6 @@ def main() -> int:
         pip_line = cmd.splitlines()[0].rsplit(" install ", 1)[-1].split()
         report("56. install hint: real package names only, unknown modules listed for a manual check",
                sorted(pip_line) == ["python-pptx", "pywin32", "websocket-client"]
-               and "my_helper" not in cmd.splitlines()[0] and "agent" not in cmd.splitlines()[0]
                and "check by hand: agent, my_helper" in cmd, cmd)
     finally:
         wipe(tmp)
