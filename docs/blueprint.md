@@ -1659,6 +1659,17 @@ restate which claims) + `examples/scripts/check_rules_drift.py` (the checker, ex
 `examples/scripts/test_drift_check.py` (break-the-gate tests). See §5 for the marker pattern.
 Wire the checker into the daily audit and the class of drift stops being something a human notices.
 
+**The checker only sees marked numbers.** A count typed into prose, in digits or in words, can go
+stale while the gate stays green. Sweeping our own rule documents after the marked counts had been
+clean for weeks still found more than a dozen stale ones: test totals, a list range, the number of
+repos, the number of routines. So decide before typing a number into a rule document:
+
+1. **It describes the current state and a marker type exists:** add the marker.
+2. **It describes the current state and no marker type exists:** leave the number out. Point to the
+   list, or name the command that counts it.
+3. **It is a measurement from one moment** (an acceptance run, an incident): write the date next to
+   it, and never "correct" it to today's value.
+
 ### H2 — Promote the audit from "report" to "safe auto-fix"  *(reference implementation included)*
 For **mechanical, reversible** errors (broken links, missing frontmatter fields, count mismatches,
 orphan images), let the audit **fix + back up + log + keep a rollback path.** Keep everything that

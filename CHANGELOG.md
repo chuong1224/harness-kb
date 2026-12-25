@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.32.8] - 2026-12-25
+
+### Added
+- **The blueprint's H1 section now says what to do with a count the checker cannot see.** The rules
+  check covers marked numbers only; a sweep of our own rule documents found more than a dozen stale
+  hand-typed ones behind a green gate. Three rules decide when a number gets a marker, gets left
+  out, or gets a date.
+
 ## [1.32.7] - 2026-12-25
 
 ### Fixed
@@ -1639,6 +1647,7 @@ caught it.
   routine template, and a runnable demo vault.
 - MIT license.
 
+[1.32.8]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.8
 [1.32.7]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.7
 [1.32.6]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.6
 [1.32.5]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.5
