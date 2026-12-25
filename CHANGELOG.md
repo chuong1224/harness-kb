@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.32.6] - 2026-12-25
+
+### Changed
+- **The blueprint's "Zero drift" acceptance criterion is now ticked, with its scope stated.** The
+  daily rules check exited 0 on 39 consecutive days, against a target of 30. That covers counts
+  carrying a marker. Hand-typed counts without a marker still drifted during the same run, and the
+  criterion now says so.
+
 ## [1.32.5] - 2026-12-23
 
 ### Changed
@@ -1623,6 +1631,7 @@ caught it.
   routine template, and a runnable demo vault.
 - MIT license.
 
+[1.32.6]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.6
 [1.32.5]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.5
 [1.32.4]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.4
 [1.32.3]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.3

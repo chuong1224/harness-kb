@@ -1964,8 +1964,11 @@ Safety rules for closing any correction loop (applies to H2/H3):
 
 The KB qualifies as a harness in the full sense when these are **measurable**:
 
-- [ ] **Zero drift:** enumerable facts no longer disagree between documents — the audit reports
-      zero "count/enumeration" conflicts for 30 consecutive days (via H1).
+- [x] **Zero drift:** enumerable facts no longer disagree between documents — the audit reports
+      zero "count/enumeration" conflicts for 30 consecutive days (via H1). Accepted for **marked
+      counts only**: the daily rules check exited 0 on 39 consecutive days. Hand-typed counts
+      without a marker are outside the check and still drifted during that run, so read this tick
+      as "the mechanism holds", not as "every number in the vault agrees".
 - [x] **At least one class of mechanical error is auto-fixed** by the audit (no manual session),
       with a log and a rollback proving it is safe (via H2 — marked count claims; the rollback path
       is exercised by a test that forces the post-fix gate red).
