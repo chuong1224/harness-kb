@@ -1974,7 +1974,10 @@ The KB qualifies as a harness in the full sense when these are **measurable**:
       is exercised by a test that forces the post-fix gate red).
 - [x] **Retrieval signals become an actionable worklist**, not just a dashboard (via H3 — stable,
       prioritized proposals with exact targets/evidence and an explicit no-auto-apply contract).
-- [ ] **Multi-agent access uses a mechanical lock**, not discipline (via H4).
+- [x] **Multi-agent access uses a mechanical lock**, not discipline (via H4 — a hook blocks the
+      write while another live stream holds the file, exercised by break-the-lock tests). Accepted
+      for the agent's file tools: shell commands, scripts and desktop editors do not pass through
+      the hook, and across machines the lock is only as fast as the file sync.
 - [ ] **Every operational loop has all five stages:** sensor + threshold + action + verification +
       rollback.
 - [x] **A fresh consumer can bootstrap and evolve the harness:** one command creates agent

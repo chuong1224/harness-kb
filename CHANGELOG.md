@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.32.7] - 2026-12-25
+
+### Fixed
+- **The blueprint's "mechanical lock" acceptance criterion is now ticked.** The lock, its hook and
+  its tests have shipped for months, but the box was never updated. The criterion now also states
+  the two limits section H4 already names: writes outside the agent's file tools, and sync delay
+  between machines.
+
 ## [1.32.6] - 2026-12-25
 
 ### Changed
@@ -1631,6 +1639,7 @@ caught it.
   routine template, and a runnable demo vault.
 - MIT license.
 
+[1.32.7]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.7
 [1.32.6]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.6
 [1.32.5]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.5
 [1.32.4]: https://github.com/chuong1224/harness-kb/releases/tag/v1.32.4
